@@ -1,0 +1,66 @@
+# PROGRESS LOG
+
+The agent must append one entry per completed step using the template below, then commit. Never delete old entries.
+
+## Entry template
+
+### Step N: <title> (date/time)
+- **Status:** done / partly done / blocked
+- **What was built:** 2-4 lines in plain language
+- **Files created or changed:** list with one line per file saying what it does
+- **How to run it:** exact command
+- **Result observed:** exact output or test result (copy real output, do not summarize)
+- **Known issues / shortcuts taken:**
+- **Decisions made that affect the paper:** e.g. thresholds, preprocessing, model versions
+- **Next step:**
+
+---
+
+## Paper data (fill only with real measured numbers)
+
+| Item | Value | Source file |
+|---|---|---|
+| Models and versions | | |
+| LFW accuracy | | results/lfw_roc.csv |
+| LFW EER | | results/lfw_roc.csv |
+| Latency detect (ms, mean/median/p95) | | results/latency.csv |
+| Latency align | | |
+| Latency liveness | | |
+| Latency embed | | |
+| Latency match | | |
+| Encrypt + decrypt time | | |
+| Spoof test: live accepted / spoof rejected | | |
+| Machine (CPU, RAM, OS, Java) | | results/environment.txt |
+
+---
+
+## Log
+
+### Step 1: Maven multi-module skeleton setup (2026-11-22 19:35)
+- **Status:** done
+- **What was built:** Created the parent Maven POM and four module POMs (`core`, `storage`, `api`, `eval`) adhering to the specifications in SPEC.md. Configured Java 21 compilation (`maven.compiler.release` set to 21) on JDK 22 runtime and added required dependencies and test frameworks without writing any application code. Added `.gitignore` to exclude `target/`, `models/`, `data/`, `results/`, and IDE files.
+- **Files created or changed:**
+  - `.gitignore`: Ignores build outputs (`target/`), models (`models/`), data (`data/`), benchmark results (`results/`), and IDE configuration files.
+  - `pom.xml`: Root multi-module parent POM managing modules, dependencies (ONNX Runtime, OpenCV, Spring Boot BOM, H2, JUnit 5), and compiler release 21.
+  - `core/pom.xml`: Core pipeline module POM configured with ONNX Runtime, OpenCV, and JUnit 5 (pure Java, no Spring, no storage).
+  - `storage/pom.xml`: Storage module POM configured with `core` dependency, H2 database, and JUnit 5.
+  - `api/pom.xml`: REST API module POM configured with `core`, `storage`, Spring Boot starter web, and Spring Boot test.
+  - `eval/pom.xml`: CLI evaluation module POM configured with `core`, `storage`, and JUnit 5.
+  - `PROGRESS.md`: Recorded completion of Step 1.
+- **How to run it:** `mvn -q compile`
+- **Result observed:**
+```
+[INFO] Reactor Summary for face-identification-system 1.0.0-SNAPSHOT:
+[INFO] 
+[INFO] face-identification-system ......................... SUCCESS [  0.006 s]
+[INFO] core ............................................... SUCCESS [  2.235 s]
+[INFO] storage ............................................ SUCCESS [  0.213 s]
+[INFO] api ................................................ SUCCESS [  0.393 s]
+[INFO] eval ............................................... SUCCESS [  0.031 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+```
+- **Known issues / shortcuts taken:** None. No application code written yet.
+- **Decisions made that affect the paper:** Selected ONNX Runtime 1.17.1, OpenCV 4.9.0-0, Spring Boot 3.2.5, H2 2.2.224, and JUnit 5.10.2 targeting Java 21 release on JDK 22.
+- **Next step:** Implement `core` module components according to SPEC.md.
+

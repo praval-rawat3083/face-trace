@@ -1,0 +1,20 @@
+# Build output
+target/
+**/target/
+
+# Models, data, and benchmark results
+models/
+data/
+results/
+
+# IDE and editor files
+.idea/
+*.iml
+.vscode/
+.settings/
+.project/
+.classpath
+*.swp
+*.swo
+*~
+.DS_Store
