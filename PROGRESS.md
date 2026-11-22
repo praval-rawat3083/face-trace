@@ -20,7 +20,7 @@ The agent must append one entry per completed step using the template below, the
 
 | Item | Value | Source file |
 |---|---|---|
-| Models and versions | Detection: YuNet (face_detection_yunet_2023mar.onnx)<br>Embedding: MobileFaceNet (w600k_mbf.onnx, 512-d)<br>Liveness: Silent-Face-Anti-Spoofing (best_model.onnx, 128x128) | models/ |
+| Models and versions | Detection: YuNet (face_detection_yunet_2023mar.onnx)<br>Embedding: MobileFaceNet (w600k_mbf.onnx, 512-d)<br>Liveness: MiniFAS variant from github.com/suriAI/face-antispoof-onnx (retrained, 128x128 input), derived from Minivision's Silent-Face-Anti-Spoofing (best_model.onnx) | models/ |
 | LFW accuracy | | results/lfw_roc.csv |
 | LFW EER | | results/lfw_roc.csv |
 | Latency detect (ms, mean/median/p95) | | results/latency.csv |
@@ -174,5 +174,111 @@ Outputs (1):
 ==================================================
 ```
 - **Known issues / shortcuts taken:** Models are stored locally in `models/` and not committed to git per user request and .gitignore.
-- **Decisions made that affect the paper:** Verified input tensors: YuNet requires 320x320 dynamic size; MobileFaceNet expects `[-1, 3, 112, 112]` returning 512-d embedding `[1, 512]`; Liveness model expects `[-1, 3, 128, 128]` returning 2-class logits `[-1, 2]`.
+- **Decisions made that affect the paper:** Verified input tensors: YuNet requires 320x320 dynamic size; MobileFaceNet expects `[-1, 3, 112, 112]` returning 512-d embedding `[1, 512]`; Liveness model expects `[-1, 3, 128, 128]` returning 2-class logits `[-1, 2]`. Additional model constraints: (a) the embedding model must run with batch size 1 because its output shape is fixed at [1,512]; (b) always read input and output names from the ONNX session, never hard-code them; (c) liveness output is 2 raw scores, softmax is needed, and the index of the "real" class must be verified from the repo's inference code before use.
 - **Next step:** Implement `FaceDetector`, `FaceAligner`, `LivenessChecker`, `FaceEmbedder`, `Matcher`, and `Pipeline` in `core`.
+
+### Step 4: Prompt 2 - Face detection, landmark verification, and alignment (2026-11-22 20:25)
+- **Status:** done
+- **What was built:** Implemented `FaceDetector` wrapping OpenCV `FaceDetectorYN`, dynamically setting input dimensions per image and returning `FaceDetection` with the highest score, bounding box, and 5 landmarks. Implemented `FaceAligner` estimating a similarity transform via `Calib3d.estimateAffinePartial2D` against the standard ArcFace 112x112 template and performing `warpAffine`. Built `AlignDemo` to detect, verify landmark x-ordering, align, and output `out/aligned.png` and annotated `out/landmarks.png`.
+- **Files created or changed:**
+  - `core/src/main/java/com/faceid/core/FaceDetection.java`: Record containing bounding box `Rect2d`, 5 landmark points `Point[]`, and confidence score.
+  - `core/src/main/java/com/faceid/core/FaceDetector.java`: Detector class wrapping OpenCV `FaceDetectorYN` with dynamic `setInputSize(cols, rows)`.
+  - `core/src/main/java/com/faceid/core/FaceAligner.java`: Alignment class estimating similarity transform to standard ArcFace 112x112 template with landmark x-ordering enforcement.
+  - `core/src/main/java/com/faceid/core/AlignDemo.java`: Demonstration harness detecting and aligning faces, printing landmark coordinates, and saving outputs.
+  - `core/src/test/java/com/faceid/core/FacePipelineTest.java`: JUnit 5 tests covering face detection, non-face blank image handling, and 112x112 alignment.
+  - `core/pom.xml`: Configured parameterized `exec.mainClass` property.
+  - `.gitignore`: Added `out/` directory.
+  - `PROGRESS.md`: Updated liveness model details and appended Step 4 log.
+- **How to run it:** `mvn -q exec:java -pl core "-Dexec.mainClass=com.faceid.core.AlignDemo"`
+- **Result observed:**
+```
+==================================================
+              AlignDemo Face Alignment            
+==================================================
+Processing 6 image(s)...
+
+Processing: WhatsApp Image 2026-09-24 at 14.11.24 (1).jpeg
+  Face detected with score: 0.9276
+  Bounding box: [x=413.1, y=306.1, width=329.3, height=465.8]
+  Landmarks (x, y):
+    1: Right Eye (subject): (505.67, 479.38)
+    2: Left Eye (subject): (659.37, 484.95)
+    3: Nose Tip: (583.31, 576.70)
+    4: Right Mouth Corner: (506.31, 640.68)
+    5: Left Mouth Corner: (641.45, 647.11)
+  Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=505.67, lm2.x=659.37)
+  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
+  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+
+Processing: WhatsApp Image 2026-09-24 at 14.11.24.jpeg
+  Face detected with score: 0.8892
+  Bounding box: [x=300.6, y=353.6, width=445.5, height=577.4]
+  Landmarks (x, y):
+    1: Right Eye (subject): (444.22, 535.02)
+    2: Left Eye (subject): (651.99, 556.69)
+    3: Nose Tip: (547.92, 677.97)
+    4: Right Mouth Corner: (431.84, 763.97)
+    5: Left Mouth Corner: (612.56, 784.33)
+  Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=444.22, lm2.x=651.99)
+  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
+  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+
+Processing: WhatsApp Image 2026-09-24 at 14.32.22.jpeg
+  Face detected with score: 0.8534
+  Bounding box: [x=247.9, y=242.5, width=458.1, height=555.0]
+  Landmarks (x, y):
+    1: Right Eye (subject): (370.47, 423.03)
+    2: Left Eye (subject): (590.55, 422.70)
+    3: Nose Tip: (484.13, 559.99)
+    4: Right Mouth Corner: (382.32, 629.64)
+    5: Left Mouth Corner: (581.19, 629.56)
+  Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=370.47, lm2.x=590.55)
+  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
+  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+
+Processing: WhatsApp Image 2026-09-24 at 14.33.12.jpeg
+  Face detected with score: 0.9275
+  Bounding box: [x=399.6, y=354.5, width=322.2, height=421.8]
+  Landmarks (x, y):
+    1: Right Eye (subject): (503.36, 508.62)
+    2: Left Eye (subject): (653.17, 517.67)
+    3: Nose Tip: (583.25, 609.78)
+    4: Right Mouth Corner: (497.28, 653.58)
+    5: Left Mouth Corner: (639.56, 661.76)
+  Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=503.36, lm2.x=653.17)
+  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
+  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+
+Processing: WhatsApp Image 2026-09-24 at 14.34.42.jpeg
+  Face detected with score: 0.8798
+  Bounding box: [x=292.7, y=262.0, width=418.5, height=526.1]
+  Landmarks (x, y):
+    1: Right Eye (subject): (418.33, 445.34)
+    2: Left Eye (subject): (602.55, 448.28)
+    3: Nose Tip: (513.80, 565.92)
+    4: Right Mouth Corner: (425.82, 641.54)
+    5: Left Mouth Corner: (580.96, 646.48)
+  Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=418.33, lm2.x=602.55)
+  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
+  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+
+Processing: WhatsApp Image 2026-09-24 at 14.35.14.jpeg
+  Face detected with score: 0.9239
+  Bounding box: [x=341.5, y=462.0, width=252.1, height=318.6]
+  Landmarks (x, y):
+    1: Right Eye (subject): (396.42, 613.99)
+    2: Left Eye (subject): (498.37, 569.43)
+    3: Nose Tip: (464.46, 665.06)
+    4: Right Mouth Corner: (455.33, 719.11)
+    5: Left Mouth Corner: (543.50, 681.97)
+  Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=396.42, lm2.x=498.37)
+  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
+  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+
+==================================================
+                AlignDemo Finished                
+==================================================
+```
+- **Known issues / shortcuts taken:** None. Non-face images print "no face found" without throwing exceptions.
+- **Decisions made that affect the paper:** Verified on real frontal images that YuNet landmark 0 x is strictly less than landmark 1 x (viewer left to right), matching the ArcFace 112x112 coordinate frame. FaceDetector default score threshold set to 0.6.
+- **Next step:** Implement `LivenessChecker` using `best_model.onnx` and `FaceEmbedder` using `w600k_mbf.onnx` in `core`.

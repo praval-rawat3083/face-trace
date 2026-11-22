@@ -12,6 +12,10 @@
 
     <artifactId>core</artifactId>
 
+    <properties>
+        <exec.mainClass>com.faceid.core.ModelCheck</exec.mainClass>
+    </properties>
+
     <dependencies>
         <!-- ONNX Runtime for embedding and liveness models -->
         <dependency>
@@ -39,7 +43,7 @@
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <configuration>
-                    <mainClass>com.faceid.core.ModelCheck</mainClass>
+                    <mainClass>${exec.mainClass}</mainClass>
                 </configuration>
             </plugin>
         </plugins>

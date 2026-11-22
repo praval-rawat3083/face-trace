@@ -6,6 +6,7 @@ target/
 models/
 data/
 results/
+out/
 
 # IDE and editor files
 .idea/
