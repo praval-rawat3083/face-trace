@@ -54,7 +54,7 @@ public class ModelCheck {
         // 3. Match models from the directory
         Path yunetPath = findModel(onnxFiles, "Detection (YuNet)", new String[]{"yunet", "face_detection"});
         Path embeddingPath = findModel(onnxFiles, "Embedding", new String[]{"w600k", "mbf", "arcface", "mobilefacenet", "embed"});
-        Path livenessPath = findModel(onnxFiles, "Liveness", new String[]{"minifasnet", "minifas", "fas", "liveness", "spoof", "anti-spoof"});
+        Path livenessPath = findModel(onnxFiles, "Liveness", new String[]{"minifasnet", "minifas", "fas", "liveness", "spoof", "anti-spoof", "best_model"});
 
         // Report uncategorized ONNX files if any
         List<Path> categorized = Arrays.asList(yunetPath, embeddingPath, livenessPath);

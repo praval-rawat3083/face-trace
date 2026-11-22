@@ -20,7 +20,7 @@ The agent must append one entry per completed step using the template below, the
 
 | Item | Value | Source file |
 |---|---|---|
-| Models and versions | | |
+| Models and versions | Detection: YuNet (face_detection_yunet_2023mar.onnx)<br>Embedding: MobileFaceNet (w600k_mbf.onnx, 512-d)<br>Liveness: Silent-Face-Anti-Spoofing (best_model.onnx, 128x128) | models/ |
 | LFW accuracy | | results/lfw_roc.csv |
 | LFW EER | | results/lfw_roc.csv |
 | Latency detect (ms, mean/median/p95) | | results/latency.csv |
@@ -112,3 +112,67 @@ Details: Liveness Model file was not found in the models directory.
 - **Known issues / shortcuts taken:** No models downloaded or fabricated, per SPEC instructions.
 - **Decisions made that affect the paper:** Default FaceDetectorYN parameter configuration initialized with input size 320x320, score threshold 0.6, NMS threshold 0.3, and topK 5000.
 - **Next step:** Provide model ONNX files into `models/` directory or proceed with Prompt 2.
+
+### Step 3: Download model weights and verify with ModelCheck (2026-11-22 20:02)
+- **Status:** done
+- **What was built:** Acquired the required ONNX model weights from the specified authoritative sources: YuNet from OpenCV Zoo on Hugging Face, MobileFaceNet `w600k_mbf.onnx` from InsightFace buffalo_sc, and anti-spoofing model `best_model.onnx` from suriAI/face-antispoof-onnx release v1.0.0. Saved in `models/` with original names (excluded from git). Verified native loading and tensor shapes via `ModelCheck`.
+- **Files created or changed:**
+  - `models/face_detection_yunet_2023mar.onnx`: 232,589 bytes (OpenCV Zoo YuNet face detection)
+  - `models/w600k_mbf.onnx`: 13,616,099 bytes (InsightFace buffalo_sc MobileFaceNet 512-d face embedding)
+  - `models/best_model.onnx`: 1,912,594 bytes (suriAI face anti-spoofing / liveness)
+  - `core/src/main/java/com/faceid/core/ModelCheck.java`: Added `best_model` keyword to liveness model finder.
+  - `PROGRESS.md`: Recorded model details and execution output.
+- **How to run it:** `mvn -q exec:java -pl core`
+- **Result observed:**
+```
+==================================================
+               ModelCheck Diagnostic              
+==================================================
+[OpenCV] Native library loaded successfully via OpenCV.loadLocally().
+
+[Models Directory]
+  Path: C:\Users\prati\Desktop\facial-identification-system\models
+
+[ONNX Files Found in Directory (3)]:
+  - best_model.onnx
+  - face_detection_yunet_2023mar.onnx
+  - w600k_mbf.onnx
+
+--------------------------------------------------
+1. Face Detection Model: YuNet
+--------------------------------------------------
+Model file: C:\Users\prati\Desktop\facial-identification-system\models\face_detection_yunet_2023mar.onnx
+Status: CONFIRMED - YuNet model loaded successfully through OpenCV FaceDetectorYN.
+Configuration:
+  - Input size: 320x320
+  - Score threshold: 0.6
+  - NMS threshold: 0.3
+  - Top K: 5000
+
+--------------------------------------------------
+2. Face Embedding Model
+--------------------------------------------------
+Model file: C:\Users\prati\Desktop\facial-identification-system\models\w600k_mbf.onnx
+Status: CONFIRMED - Face Embedding Model loaded successfully with ONNX Runtime.
+Inputs (1):
+  - Name: "input.1", Type: FLOAT, Shape: [-1, 3, 112, 112]
+Outputs (1):
+  - Name: "516", Type: FLOAT, Shape: [1, 512]
+
+--------------------------------------------------
+3. Liveness / Anti-Spoofing Model
+--------------------------------------------------
+Model file: C:\Users\prati\Desktop\facial-identification-system\models\best_model.onnx
+Status: CONFIRMED - Liveness Model loaded successfully with ONNX Runtime.
+Inputs (1):
+  - Name: "input", Type: FLOAT, Shape: [-1, 3, 128, 128]
+Outputs (1):
+  - Name: "output", Type: FLOAT, Shape: [-1, 2]
+
+==================================================
+               ModelCheck Finished                
+==================================================
+```
+- **Known issues / shortcuts taken:** Models are stored locally in `models/` and not committed to git per user request and .gitignore.
+- **Decisions made that affect the paper:** Verified input tensors: YuNet requires 320x320 dynamic size; MobileFaceNet expects `[-1, 3, 112, 112]` returning 512-d embedding `[1, 512]`; Liveness model expects `[-1, 3, 128, 128]` returning 2-class logits `[-1, 2]`.
+- **Next step:** Implement `FaceDetector`, `FaceAligner`, `LivenessChecker`, `FaceEmbedder`, `Matcher`, and `Pipeline` in `core`.
