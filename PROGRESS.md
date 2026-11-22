@@ -64,3 +64,51 @@ The agent must append one entry per completed step using the template below, the
 - **Decisions made that affect the paper:** Selected ONNX Runtime 1.17.1, OpenCV 4.9.0-0, Spring Boot 3.2.5, H2 2.2.224, and JUnit 5.10.2 targeting Java 21 release on JDK 22.
 - **Next step:** Implement `core` module components according to SPEC.md.
 
+
+### Step 2: Prompt 1 - ModelCheck diagnostic tool (2026-11-22 19:46)
+- **Status:** done
+- **What was built:** Implemented the `ModelCheck` main class in module `core`. It initializes OpenCV via `nu.pattern.OpenCV.loadLocally()`, resolves the target models directory (with default fallback to `models/`), lists all `.onnx` files, loads YuNet through `FaceDetectorYN`, and loads the face embedding and liveness models through ONNX Runtime, displaying input/output tensor names and shapes. If model files are absent, it reports which ones are missing and safely continues without crashing.
+- **Files created or changed:**
+  - `core/src/main/java/com/faceid/core/ModelCheck.java`: Diagnostic tool verifying OpenCV native loading, model discovery, FaceDetectorYN initialization, and ONNX Runtime tensor inspection.
+  - `pom.xml`: Added `exec-maven-plugin` configuration to pluginManagement.
+  - `core/pom.xml`: Added `exec-maven-plugin` configuration targeting `com.faceid.core.ModelCheck`.
+  - `PROGRESS.md`: Recorded completion of Step 2.
+- **How to run it:** `mvn -q exec:java -pl core`
+- **Result observed:**
+```
+==================================================
+               ModelCheck Diagnostic              
+==================================================
+[OpenCV] Native library loaded successfully via OpenCV.loadLocally().
+
+[Models Directory]
+  Path: C:\Users\prati\Desktop\facial-identification-system\models
+
+[ONNX Files Found in Directory (0)]:
+  (None found)
+
+--------------------------------------------------
+1. Face Detection Model: YuNet
+--------------------------------------------------
+Status: MISSING
+Details: YuNet model file was not found in the models directory.
+
+--------------------------------------------------
+2. Face Embedding Model
+--------------------------------------------------
+Status: MISSING
+Details: Face Embedding Model file was not found in the models directory.
+
+--------------------------------------------------
+3. Liveness / Anti-Spoofing Model
+--------------------------------------------------
+Status: MISSING
+Details: Liveness Model file was not found in the models directory.
+
+==================================================
+               ModelCheck Finished                
+==================================================
+```
+- **Known issues / shortcuts taken:** No models downloaded or fabricated, per SPEC instructions.
+- **Decisions made that affect the paper:** Default FaceDetectorYN parameter configuration initialized with input size 320x320, score threshold 0.6, NMS threshold 0.3, and topK 5000.
+- **Next step:** Provide model ONNX files into `models/` directory or proceed with Prompt 2.
