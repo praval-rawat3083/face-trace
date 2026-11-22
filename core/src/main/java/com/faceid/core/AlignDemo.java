@@ -104,9 +104,12 @@ public class AlignDemo {
         System.out.printf("  Landmark x-ordering check (lm1.x < lm2.x): %b (lm1.x=%.2f, lm2.x=%.2f)%n",
                 orderValid, landmarks[0].x, landmarks[1].x);
 
+        String rawName = imgPath.getFileName().toString();
+        String baseName = rawName.contains(".") ? rawName.substring(0, rawName.lastIndexOf('.')) : rawName;
+
         // 1. Align face
         Mat aligned = aligner.align(image, face);
-        Path alignedPath = outDir.resolve("aligned.png");
+        Path alignedPath = outDir.resolve(baseName + "_aligned.png");
         Imgcodecs.imwrite(alignedPath.toAbsolutePath().toString(), aligned);
         System.out.println("  Saved aligned face to: " + alignedPath.toAbsolutePath() + " (size: 112x112)");
 
@@ -136,7 +139,7 @@ public class AlignDemo {
                     Imgproc.FONT_HERSHEY_SIMPLEX, 0.9, new Scalar(0, 255, 255), 2);
         }
 
-        Path landmarksPath = outDir.resolve("landmarks.png");
+        Path landmarksPath = outDir.resolve(baseName + "_landmarks.png");
         Imgcodecs.imwrite(landmarksPath.toAbsolutePath().toString(), landmarksMat);
         System.out.println("  Saved annotated image to: " + landmarksPath.toAbsolutePath());
     }

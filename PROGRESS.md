@@ -282,3 +282,45 @@ Processing: WhatsApp Image 2026-09-24 at 14.35.14.jpeg
 - **Known issues / shortcuts taken:** None. Non-face images print "no face found" without throwing exceptions.
 - **Decisions made that affect the paper:** Verified on real frontal images that YuNet landmark 0 x is strictly less than landmark 1 x (viewer left to right), matching the ArcFace 112x112 coordinate frame. FaceDetector default score threshold set to 0.6.
 - **Next step:** Implement `LivenessChecker` using `best_model.onnx` and `FaceEmbedder` using `w600k_mbf.onnx` in `core`.
+
+### Step 5: Prompt 3 - Face Embedding, Cosine Matcher, and Pairwise Comparison (2026-11-22 23:56)
+- **Status:** done
+- **What was built:** Updated `AlignDemo` to write unique per-image files (`out/<imagename>_aligned.png` and `out/<imagename>_landmarks.png`). Implemented `FaceEmbedder` in module `core` reusing `OrtEnvironment` and `OrtSession`, dynamically reading input and output names, converting BGR to RGB, scaling `(pixel - 127.5) / 127.5`, running NCHW float32 batch 1 inference on MobileFaceNet `w600k_mbf.onnx`, and L2-normalizing the 512-d output. Implemented `Matcher.cosine` computing vector dot product. Added `CompareTwo` and `CompareAll` CLI main classes, and JUnit 5 tests confirming unit L2 norm (within 1e-5 of 1.0) and self-similarity (> 0.999).
+- **Files created or changed:**
+  - `core/src/main/java/com/faceid/core/AlignDemo.java`: Fixed output paths to `out/<imagename>_aligned.png` and `out/<imagename>_landmarks.png`.
+  - `core/src/main/java/com/faceid/core/FaceEmbedder.java`: ONNX Runtime face embedder with reusable session and L2 normalization.
+  - `core/src/main/java/com/faceid/core/Matcher.java`: Cosine similarity calculator (dot product of normalized vectors).
+  - `core/src/main/java/com/faceid/core/CompareTwo.java`: CLI tool to compare two face images and print cosine similarity.
+  - `core/src/main/java/com/faceid/core/CompareAll.java`: CLI tool to embed all images in a folder and print full N x N similarity matrix.
+  - `core/src/test/java/com/faceid/core/FacePipelineTest.java`: Added JUnit 5 tests for L2 norm and self-similarity.
+  - `PROGRESS.md`: Recorded Step 5 log.
+- **How to run it:** `mvn -q exec:java -pl core "-Dexec.mainClass=com.faceid.core.CompareAll"`
+- **Result observed:**
+```
+==================================================
+      CompareAll: N x N Cosine Similarity Matrix  
+==================================================
+Folder: C:\Users\prati\Desktop\facial-identification-system\data\samples
+Total images found: 6
+
+Images Indexed (6):
+  [0] WhatsApp Image 2026-09-24 at 14.11.24 (1).jpeg
+  [1] WhatsApp Image 2026-09-24 at 14.11.24.jpeg
+  [2] WhatsApp Image 2026-09-24 at 14.32.22.jpeg
+  [3] WhatsApp Image 2026-09-24 at 14.33.12.jpeg
+  [4] WhatsApp Image 2026-09-24 at 14.34.42.jpeg
+  [5] WhatsApp Image 2026-09-24 at 14.35.14.jpeg
+
+Image File                                            [0]      [1]      [2]      [3]      [4]      [5]   
+---------------------------------------------------------------------------------------------------------
+[0] WhatsApp Image 2026-09-24 at 14.11.24 (1)....     1.0000   0.0947   0.0277   0.0348  -0.0377   0.0183
+[1] WhatsApp Image 2026-09-24 at 14.11.24.jpeg        0.0947   1.0000  -0.0189  -0.0066  -0.0197   0.0613
+[2] WhatsApp Image 2026-09-24 at 14.32.22.jpeg        0.0277  -0.0189   1.0000   0.1437   0.1077   0.0329
+[3] WhatsApp Image 2026-09-24 at 14.33.12.jpeg        0.0348  -0.0066   0.1437   1.0000   0.1491  -0.0262
+[4] WhatsApp Image 2026-09-24 at 14.34.42.jpeg       -0.0377  -0.0197   0.1077   0.1491   1.0000   0.0786
+[5] WhatsApp Image 2026-09-24 at 14.35.14.jpeg        0.0183   0.0613   0.0329  -0.0262   0.0786   1.0000
+==================================================
+```
+- **Known issues / shortcuts taken:** None.
+- **Decisions made that affect the paper:** Preprocessing formula `(pixel - 127.5) / 127.5` verified against InsightFace ArcFace / MobileFaceNet standard. Dot product used directly for cosine similarity of L2-normalized embeddings.
+- **Next step:** Implement `LivenessChecker` using `best_model.onnx` with softmax on raw scores and real class index verification.
