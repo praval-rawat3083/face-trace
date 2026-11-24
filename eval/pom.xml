@@ -12,6 +12,10 @@
 
     <artifactId>eval</artifactId>
 
+    <properties>
+        <exec.mainClass>com.faceid.eval.LfwEval</exec.mainClass>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.faceid</groupId>
@@ -29,4 +33,16 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>${exec.mainClass}</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

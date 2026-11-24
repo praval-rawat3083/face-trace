@@ -79,11 +79,14 @@ public class FaceEmbedder implements AutoCloseable {
 
         // 1. Convert BGR to RGB
         Mat rgb = new Mat();
-        Imgproc.cvtColor(alignedFace, rgb, Imgproc.COLOR_BGR2RGB);
-
-        // 2. Preprocess: (pixel - 127.5) / 127.5 in NCHW [1, 3, 112, 112] order
-        byte[] rgbData = new byte[INPUT_WIDTH * INPUT_HEIGHT * 3];
-        rgb.get(0, 0, rgbData);
+        byte[] rgbData;
+        try {
+            Imgproc.cvtColor(alignedFace, rgb, Imgproc.COLOR_BGR2RGB);
+            rgbData = new byte[INPUT_WIDTH * INPUT_HEIGHT * 3];
+            rgb.get(0, 0, rgbData);
+        } finally {
+            rgb.release();
+        }
 
         FloatBuffer buffer = FloatBuffer.allocate(1 * 3 * INPUT_HEIGHT * INPUT_WIDTH);
 

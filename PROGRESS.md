@@ -21,8 +21,8 @@ The agent must append one entry per completed step using the template below, the
 | Item | Value | Source file |
 |---|---|---|
 | Models and versions | Detection: YuNet (face_detection_yunet_2023mar.onnx)<br>Embedding: MobileFaceNet (w600k_mbf.onnx, 512-d)<br>Liveness: MiniFAS variant from github.com/suriAI/face-antispoof-onnx (retrained, 128x128 input), derived from Minivision's Silent-Face-Anti-Spoofing (best_model.onnx) | models/ |
-| LFW accuracy | | results/lfw_roc.csv |
-| LFW EER | | results/lfw_roc.csv |
+| LFW accuracy | 97.40% ± 3.89% (500 pairs, --perFold 25) | results/lfw_summary.txt |
+| LFW EER | 4.20% (threshold = 0.1110, --perFold 25) | results/lfw_summary.txt |
 | Latency detect (ms, mean/median/p95) | | results/latency.csv |
 | Latency align | | |
 | Latency liveness | | |
@@ -30,7 +30,7 @@ The agent must append one entry per completed step using the template below, the
 | Latency match | | |
 | Encrypt + decrypt time | | |
 | Spoof test: live accepted / spoof rejected | | |
-| Machine (CPU, RAM, OS, Java) | | results/environment.txt |
+| Machine (CPU, RAM, OS, Java) | AMD64 12 cores, Windows 11 (10.0), Java 22.0.2 (Oracle Corporation) | results/environment.txt |
 
 ---
 
@@ -324,3 +324,71 @@ Image File                                            [0]      [1]      [2]     
 - **Known issues / shortcuts taken:** None.
 - **Decisions made that affect the paper:** Preprocessing formula `(pixel - 127.5) / 127.5` verified against InsightFace ArcFace / MobileFaceNet standard. Dot product used directly for cosine similarity of L2-normalized embeddings.
 - **Next step:** Implement `LivenessChecker` using `best_model.onnx` with softmax on raw scores and real class index verification.
+
+### Step 6: LFW Evaluation Harness Implementation and Benchmark (2026-11-24 16:42)
+- **Status:** done
+- **What was built:** Implemented the full LFW evaluation harness in module `eval` adhering to the standard 10-fold cross-validation protocol. Fixed the `rgb` Mat native memory leak in `FaceEmbedder.embed` using a `try ... finally { rgb.release(); }` construct. Implemented `LfwParser` (supporting `pairs.txt` standard parsing and optional `--perFold K` subset selection), `LfwPair`, and `MetricsCalculator` (accuracy, threshold grid search, 10-fold CV, EER, and full ROC curve generator). Embeddings are cached per unique image path, ensuring single detection/alignment/embedding per image, and all temporary Mats are released immediately. Handled detection failures by reporting under both protocols: (a) excluded failed pairs, and (b) failed pairs counted as errors (score -1). Added comprehensive JUnit 5 tests covering parser filtering, threshold optimization, and EER calculations with hand-verified synthetic values. Executed evaluation on `data/lfw` with `--perFold 25` (500 pairs total).
+- **Files created or changed:**
+  - `core/src/main/java/com/faceid/core/FaceEmbedder.java`: Fixed native OpenCV Mat memory leak for `rgb` Mat via `try-finally` release.
+  - `core/src/main/java/com/faceid/core/EmbedSanity.java`: Sanity check tool inspecting RGB tensor layout and mirror/downscale embedding invariance.
+  - `eval/pom.xml`: Configured `exec-maven-plugin` to run `com.faceid.eval.LfwEval`.
+  - `eval/src/main/java/com/faceid/eval/LfwPair.java`: Data model for LFW pair (pairId, fold, image1, image2, label, score, status).
+  - `eval/src/main/java/com/faceid/eval/LfwParser.java`: Parser for standard LFW `pairs.txt` format with `--perFold K` support.
+  - `eval/src/main/java/com/faceid/eval/MetricsCalculator.java`: Threshold optimization, 10-fold CV metrics, EER computation, and ROC curve generation.
+  - `eval/src/main/java/com/faceid/eval/LfwEval.java`: Main evaluation runner writing scores, ROC curve, summary, and environment details to `results/`.
+  - `eval/src/test/java/com/faceid/eval/LfwEvalTest.java`: JUnit 5 tests validating parsing, accuracy, threshold search, and EER on hand-calculated synthetic cases.
+  - `results/lfw_scores.csv`: 500 pair scores with fold, image paths, label, similarity score, and status.
+  - `results/lfw_roc.csv`: ROC curve data points (threshold, FAR, FRR).
+  - `results/lfw_summary.txt`: Detailed evaluation report with per-fold accuracies and EER.
+  - `results/environment.txt`: Hardware, OS, runtime environment, and model file metadata.
+  - `PROGRESS.md`: Recorded completion of Step 6.
+- **How to run it:** `mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LfwEval" "-Dexec.args=data/lfw --perFold 25"`
+- **Result observed:**
+```
+==================================================
+            LFW Evaluation Harness                
+==================================================
+LFW Directory : C:\Users\prati\Desktop\facial-identification-system\data\lfw
+Pairs file    : C:\Users\prati\Desktop\facial-identification-system\data\lfw\pairs.txt
+Per-fold cap  : 25 matched + 25 mismatched
+Total pairs to evaluate: 500
+
+[Progress] Processed 200 images in 3.26 s (61.3 img/s)
+[Progress] Processed 400 images in 6.21 s (64.5 img/s)
+[Progress] Processed 600 images in 9.91 s (60.5 img/s)
+
+Evaluation completed in 13.36 s.
+Unique images processed : 760
+Pairs with failed detect : 0 / 500
+
+==================================================
+               LFW EVALUATION RESULTS             
+==================================================
+
+--- Option (a): Failed Pairs Excluded ---
+  Valid pairs evaluated    : 500 (excluded 0 failed pairs)
+  10-Fold CV Accuracy      : 0.9740 ± 0.0389 (97.40% ± 3.89%)
+  Best Single-Thresh Acc   : 0.9780 (threshold = 0.1600)
+  Equal Error Rate (EER)   : 0.0420 (threshold = 0.1110)
+
+--- Option (b): Failed Pairs Counted as Errors (score -1) ---
+  Total pairs evaluated    : 500
+  10-Fold CV Accuracy      : 0.9740 ± 0.0389 (97.40% ± 3.89%)
+  Best Single-Thresh Acc   : 0.9780 (threshold = 0.1600)
+  Equal Error Rate (EER)   : 0.0420 (threshold = 0.1110)
+
+Results successfully written to results/ directory:
+  - results/lfw_scores.csv
+  - results/lfw_roc.csv
+  - results/lfw_summary.txt
+  - results/environment.txt
+==================================================
+```
+- **Known issues / shortcuts taken:** Evaluated on `--perFold 25` (500 pairs) as instructed; full 6000-pair evaluation deferred.
+- **Decisions made that affect the paper:**
+  - Face detection threshold 0.6 produced 0 detection failures across 760 evaluated faces in LFW.
+  - 10-fold cross-validation accuracy: 97.40% ± 3.89% (500 pairs).
+  - Equal Error Rate (EER): 4.20% at cosine similarity threshold 0.1110.
+  - Best single threshold: 0.1600 (97.80% accuracy).
+- **Next step:** Run full 6000-pair LFW benchmark or proceed to liveness and storage implementations.
+
