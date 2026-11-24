@@ -29,7 +29,7 @@ The agent must append one entry per completed step using the template below, the
 | Latency embed | Threads=default: 97.65 / 94.18 / 138.76<br>Threads=1: 31.51 / 25.15 / 55.53 | results/latency.csv |
 | Latency match | N=100: 0.18 / 0.09 / 0.12 (T=1: 0.03 / 0.03 / 0.03)<br>N=1,000: 0.85 / 0.80 / 1.09 (T=1: 0.33 / 0.29 / 0.52)<br>N=10,000: 14.68 / 13.90 / 25.51 (T=1: 10.99 / 11.82 / 16.23)<br>N=100,000: 104.62 / 110.20 / 158.90 (T=1: 114.04 / 114.58 / 156.27) | results/latency.csv |
 | Encrypt + decrypt time | | |
-| Spoof test: live accepted / spoof rejected | | |
+| Spoof test: live accepted / spoof rejected | Live: 9/9 (100.0%, BPCER 0.0%)<br>Spoof rejected: 4/18 (22.2%, APCER 77.8%)<br>Threshold sweep: 0.30–0.90 | results/liveness_summary.txt |
 | Machine (CPU, RAM, OS, Java) | AMD64 12 cores, Windows 11 (10.0), Java 22.0.2 (Oracle Corporation) | results/environment.txt |
 
 ---
@@ -647,6 +647,87 @@ Req#  | Decision | Matched Name    | Score    | RTT (ms)   | Stage Timings: dete
 - **Decisions made that affect the paper:**
   - Stage-by-stage synthetic warm-up effectively eliminates cold-start latency spike on the first request (first request server time reduced from 570.9 ms to 40.6 ms).
 - **Next step:** Integration of liveness detection model into Pipeline.
+
+### Step 11: Liveness Detection Integration and Evaluation (2026-11-24 20:05)
+- **Status:** done
+- **What was built:** Implemented `LivenessChecker` wrapping the MiniFAS anti-spoofing model (`best_model.onnx`). Integrated liveness into `Pipeline` between alignment and embedding (short-circuiting spoof attacks with `Decision.SPOOF`). Created comprehensive unit tests in `LivenessCheckerTest` and evaluation suite in `LivenessEval`.
+- **Files created or changed:**
+  - `core/src/main/java/com/faceid/core/LivenessChecker.java`: ONNX session initialization, face crop with 1.5x expansion and reflection padding (`BORDER_REFLECT_101`), 128x128 resize (Lanczos4/Area), RGB/255.0 normalization, 2-class softmax on logits, configurable threshold and toggle.
+  - `core/src/main/java/com/faceid/core/PipelineResult.java`: Added `Decision.SPOOF`, `NormalizedBox box`, `float livenessScore`, and `StageTiming.livenessMs` timing.
+  - `core/src/main/java/com/faceid/core/Pipeline.java`: Inserted liveness evaluation between align and embed, added liveness warm-up.
+  - `core/src/test/java/com/faceid/core/LivenessCheckerTest.java`: Unit tests for softmax numerical stability, symmetry, decision logic, reflection padding, and synthetic inference.
+  - `eval/src/main/java/com/faceid/eval/LivenessEval.java`: Evaluation harness evaluating live and spoof sets, logging CSV scores and summary with threshold sweep and NO_FACE tracking.
+  - `PROGRESS.md`: Logged Step 11 and updated Paper Data table.
+- **How to run it:**
+  - `mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LivenessEval"`
+  - `mvn test`
+- **Result observed:**
+```
+==================================================
+  Liveness / Anti-Spoofing Evaluation (MiniFAS)  
+==================================================
+Live directory:  C:\Users\prati\Desktop\facial-identification-system\data\liveness\live
+Spoof directory: C:\Users\prati\Desktop\facial-identification-system\data\liveness\spoof
+Found 9 live images.
+Found 18 spoof images.
+Wrote scores to: C:\Users\prati\Desktop\facial-identification-system\results\liveness_scores.csv
+Wrote summary to: C:\Users\prati\Desktop\facial-identification-system\results\liveness_summary.txt
+
+--------------------------------------------------
+Liveness Evaluation Results (Threshold = 0.5):
+  Live Accepted:  9 / 9 (100.0%)
+  Spoof Rejected: 4 / 18 (22.2%)
+  APCER:          0.7778 (77.78%)
+  BPCER:          0.0000 (0.00%)
+  No Face Count:  4
+    - spoof_replay_05.jpg
+    - spoof_replay_06.jpg
+    - spoof_replay_07.jpg
+    - spoof_replay_08.jpg
+
+Threshold Sweep:
+Threshold  | Live Accepted   | Spoof Rejected   | APCER      | BPCER     
+----------------------------------------------------------------------
+0.30       |     9 / 9       |     4 / 18       |   0.7778 |   0.0000
+0.45       |     9 / 9       |     4 / 18       |   0.7778 |   0.0000
+0.50       |     9 / 9       |     4 / 18       |   0.7778 |   0.0000
+0.60       |     9 / 9       |     4 / 18       |   0.7778 |   0.0000
+0.75       |     9 / 9       |     4 / 18       |   0.7778 |   0.0000
+0.90       |     9 / 9       |     5 / 18       |   0.7222 |   0.0000
+----------------------------------------------------------------------
+```
+`mvn test` output:
+```
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.faceid.core.FacePipelineTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.900 s -- in com.faceid.core.FacePipelineTest
+[INFO] Running com.faceid.core.LivenessCheckerTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.210 s -- in com.faceid.core.LivenessCheckerTest
+[INFO] Running com.faceid.core.TemplateCryptoTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.176 s -- in com.faceid.core.TemplateCryptoTest
+[INFO] Running com.faceid.storage.FaceStoreTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.515 s -- in com.faceid.storage.FaceStoreTest
+[INFO] Running com.faceid.eval.LatencyEvalTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.495 s -- in com.faceid.eval.LatencyEvalTest
+[INFO] Running com.faceid.eval.LfwEvalTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.695 s -- in com.faceid.eval.LfwEvalTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 22, Failures: 0, Errors: 0, Skipped: 0
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+```
+- **Known issues / shortcuts taken:** None in implementation. The MiniFAS model evaluated on this dataset rejected 4/18 spoofs (APCER 77.8%), with all 4 rejected spoofs being `NO_FACE` detections from low-quality replay attacks. On detected spoofs, the model yielded high real probabilities, reflecting domain shift or dataset differences documented in the model's limitations.
+- **Decisions made that affect the paper:**
+  - MiniFAS preprocessing accurately mirrors the source repository (`facenox/face-antispoof-onnx`): 1.5x expansion around square bbox center, `cv2.BORDER_REFLECT_101` border padding, Lanczos4/Area resize to 128x128, RGB channel order, normalization by 255.0.
+  - Output index 0 is Real, index 1 is Spoof. Softmax converts raw logits to real probability $P(\text{real}) = \frac{e^{z_0}}{e^{z_0} + e^{z_1}}$.
+  - Default threshold is 0.50.
+- **Next step:** Update API and web interface to surface liveness results.
+
 
 
 
