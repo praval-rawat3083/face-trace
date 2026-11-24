@@ -182,6 +182,20 @@ public class FaceStore implements TemplateStore, AutoCloseable {
         }
     }
 
+    /**
+     * Deletes a person by their database ID and cascades deletion of all their enrolled templates.
+     */
+    public synchronized boolean deletePerson(long personId) {
+        String sql = "DELETE FROM people WHERE id = ?;";
+        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
+            stmt.setLong(1, personId);
+            int rows = stmt.executeUpdate();
+            return rows > 0;
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to delete person with ID " + personId + ": " + e.getMessage(), e);
+        }
+    }
+
     public synchronized int getPeopleCount() {
         try (Statement stmt = connection.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM people;")) {

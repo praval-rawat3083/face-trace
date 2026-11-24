@@ -80,13 +80,24 @@ public class Pipeline implements AutoCloseable {
                     null,
                     -1.0f,
                     threshold,
+                    null,
                     new PipelineResult.StageTiming(detectMs, 0, 0, 0, totalMs)
             );
         }
 
+        FaceDetection det = detection.get();
+        double imgW = image.cols();
+        double imgH = image.rows();
+        PipelineResult.NormalizedBox box = new PipelineResult.NormalizedBox(
+                det.box().x / imgW,
+                det.box().y / imgH,
+                det.box().width / imgW,
+                det.box().height / imgH
+        );
+
         // Stage 2: Face Alignment
         long t2 = System.nanoTime();
-        Mat aligned = aligner.align(image, detection.get().landmarks());
+        Mat aligned = aligner.align(image, det.landmarks());
         long t3 = System.nanoTime();
         double alignMs = (t3 - t2) / 1_000_000.0;
 
@@ -124,6 +135,7 @@ public class Pipeline implements AutoCloseable {
                 name,
                 1.0f,
                 threshold,
+                box,
                 new PipelineResult.StageTiming(detectMs, alignMs, embedMs, 0, totalMs)
         );
     }
@@ -150,13 +162,24 @@ public class Pipeline implements AutoCloseable {
                     null,
                     -1.0f,
                     threshold,
+                    null,
                     new PipelineResult.StageTiming(detectMs, 0, 0, 0, totalMs)
             );
         }
 
+        FaceDetection det = detection.get();
+        double imgW = image.cols();
+        double imgH = image.rows();
+        PipelineResult.NormalizedBox box = new PipelineResult.NormalizedBox(
+                det.box().x / imgW,
+                det.box().y / imgH,
+                det.box().width / imgW,
+                det.box().height / imgH
+        );
+
         // Stage 2: Face Alignment
         long t2 = System.nanoTime();
-        Mat aligned = aligner.align(image, detection.get().landmarks());
+        Mat aligned = aligner.align(image, det.landmarks());
         long t3 = System.nanoTime();
         double alignMs = (t3 - t2) / 1_000_000.0;
 
@@ -193,30 +216,34 @@ public class Pipeline implements AutoCloseable {
             personBestScores.merge(t.personName(), sim, Math::max);
         }
 
-        String bestPerson = null;
+        String bestCandidate = null;
         float bestScore = -1.0f;
         for (Map.Entry<String, Float> entry : personBestScores.entrySet()) {
             if (entry.getValue() > bestScore) {
                 bestScore = entry.getValue();
-                bestPerson = entry.getKey();
+                bestCandidate = entry.getKey();
             }
         }
         long t7 = System.nanoTime();
         double matchMs = (t7 - t6) / 1_000_000.0;
 
         PipelineResult.Decision decision;
-        if (bestPerson != null && bestScore >= threshold) {
+        String matchedName;
+        if (bestCandidate != null && bestScore >= threshold) {
             decision = PipelineResult.Decision.MATCH;
+            matchedName = bestCandidate;
         } else {
             decision = PipelineResult.Decision.UNKNOWN;
+            matchedName = null; // Name must be null unless MATCH
         }
 
         double totalMs = (System.nanoTime() - tTotalStart) / 1_000_000.0;
         return new PipelineResult(
                 decision,
-                bestPerson,
+                matchedName,
                 bestScore,
                 threshold,
+                box,
                 new PipelineResult.StageTiming(detectMs, alignMs, embedMs, matchMs, totalMs)
         );
     }

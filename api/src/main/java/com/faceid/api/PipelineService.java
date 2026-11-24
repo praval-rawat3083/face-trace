@@ -1,0 +1,191 @@
+package com.faceid.api;
+
+import com.faceid.core.Pipeline;
+import com.faceid.core.PipelineResult;
+import com.faceid.storage.FaceStore;
+import com.faceid.storage.Person;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import nu.pattern.OpenCV;
+import org.opencv.core.CvType;
+import org.opencv.core.Mat;
+import org.opencv.core.MatOfByte;
+import org.opencv.core.Scalar;
+import org.opencv.imgcodecs.Imgcodecs;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
+
+@Service
+public class PipelineService {
+
+    private static final Logger log = LoggerFactory.getLogger(PipelineService.class);
+
+    private final ReentrantLock pipelineLock = new ReentrantLock();
+    private FaceStore store;
+    private Pipeline pipeline;
+    private volatile boolean modelsLoaded = false;
+    private volatile boolean warmedUp = false;
+
+    @PostConstruct
+    public void init() {
+        log.info("Initializing Face Identification Pipeline Service...");
+        OpenCV.loadLocally();
+
+        // 1. Configure single embedder thread
+        System.setProperty("faceid.embedder.threads", "1");
+
+        // 2. Initialize database store and pipeline
+        this.store = new FaceStore();
+        this.pipeline = new Pipeline(store, Pipeline.DEFAULT_THRESHOLD);
+        this.modelsLoaded = true;
+
+        // 3. Run 10 warm-up inferences on a generated test image
+        log.info("Running 10 warm-up inferences on synthetic test image...");
+        Mat testImg = new Mat(320, 320, CvType.CV_8UC3, new Scalar(128, 128, 128));
+        try {
+            for (int i = 0; i < 10; i++) {
+                pipeline.identify(testImg);
+            }
+        } finally {
+            testImg.release();
+        }
+        this.warmedUp = true;
+        log.info("Pipeline ready. Initial threshold: {}, Enrolled people: {}",
+                pipeline.getThreshold(), store.getPeopleCount());
+    }
+
+    public boolean isReady() {
+        return modelsLoaded && warmedUp;
+    }
+
+    public HealthResponse getHealth() {
+        int peopleCount = (store != null) ? store.getPeopleCount() : 0;
+        float currentThreshold = (pipeline != null) ? pipeline.getThreshold() : Pipeline.DEFAULT_THRESHOLD;
+        String status = isReady() ? "UP" : "WARMING_UP";
+        return new HealthResponse(status, modelsLoaded, warmedUp, peopleCount, currentThreshold);
+    }
+
+    public float getThreshold() {
+        return pipeline.getThreshold();
+    }
+
+    public synchronized void setThreshold(float threshold) {
+        if (pipeline != null) {
+            pipeline.setThreshold(threshold);
+            log.info("Updated identification threshold to: {}", threshold);
+        }
+    }
+
+    /**
+     * Executes face identification with non-blocking concurrency control.
+     * Returns Optional.empty() immediately if pipeline is busy (HTTP 429).
+     */
+    public Optional<IdentifyResponse> identify(byte[] jpegBytes) {
+        if (!isReady()) {
+            throw new IllegalStateException("Pipeline is warming up");
+        }
+
+        if (!pipelineLock.tryLock()) {
+            // Busy -> return empty to immediately trigger HTTP 429 (never queue)
+            return Optional.empty();
+        }
+
+        try {
+            MatOfByte matOfByte = new MatOfByte(jpegBytes);
+            Mat img = Imgcodecs.imdecode(matOfByte, Imgcodecs.IMREAD_COLOR);
+            matOfByte.release();
+
+            if (img.empty()) {
+                throw new IllegalArgumentException("Invalid or unreadable image bytes");
+            }
+
+            try {
+                PipelineResult res = pipeline.identify(img);
+                IdentifyResponse response = new IdentifyResponse(
+                        res.decision().name(),
+                        res.decision() == PipelineResult.Decision.MATCH ? res.bestName() : null,
+                        res.bestScore(),
+                        res.threshold(),
+                        res.box(),
+                        res.timing(),
+                        new IdentifyResponse.LivenessInfo(false)
+                );
+                return Optional.of(response);
+            } finally {
+                img.release();
+            }
+        } finally {
+            pipelineLock.unlock();
+        }
+    }
+
+    /**
+     * Executes enrollment of multiple frames for a person with non-blocking concurrency control.
+     * Returns Optional.empty() immediately if pipeline is busy (HTTP 429).
+     */
+    public Optional<EnrollResponse> enroll(String name, List<byte[]> frames) {
+        if (!isReady()) {
+            throw new IllegalStateException("Pipeline is warming up");
+        }
+
+        if (!pipelineLock.tryLock()) {
+            return Optional.empty();
+        }
+
+        try {
+            int enrolledCount = 0;
+            int skippedCount = 0;
+
+            for (byte[] frameBytes : frames) {
+                MatOfByte matOfByte = new MatOfByte(frameBytes);
+                Mat img = Imgcodecs.imdecode(matOfByte, Imgcodecs.IMREAD_COLOR);
+                matOfByte.release();
+
+                if (img.empty()) {
+                    skippedCount++;
+                    continue;
+                }
+
+                try {
+                    PipelineResult res = pipeline.enroll(name, img);
+                    if (res.decision() == PipelineResult.Decision.NO_FACE) {
+                        skippedCount++;
+                    } else {
+                        enrolledCount++;
+                    }
+                } finally {
+                    img.release();
+                }
+            }
+
+            String msg = String.format("Enrolled %d frame(s) for '%s' (skipped %d frames)", enrolledCount, name, skippedCount);
+            return Optional.of(new EnrollResponse(name, enrolledCount, skippedCount, msg));
+        } finally {
+            pipelineLock.unlock();
+        }
+    }
+
+    public List<Person> getPeople() {
+        return store.listPeople();
+    }
+
+    public boolean deletePerson(long id) {
+        return store.deletePerson(id);
+    }
+
+    @PreDestroy
+    public void cleanup() {
+        log.info("Closing Face Identification Pipeline resources...");
+        if (pipeline != null) {
+            pipeline.close();
+        }
+        if (store != null) {
+            store.close();
+        }
+    }
+}

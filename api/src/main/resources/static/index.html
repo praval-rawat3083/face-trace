@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Face Identification System</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="header-content">
+      <h1>Face Identification System</h1>
+      <span class="badge" id="serviceBadge">Connecting...</span>
+    </div>
+    <p class="consent-notice">Notice: Face data is stored as encrypted templates; no photos are saved.</p>
+  </header>
+
+  <div id="statusBanner" class="status-banner hidden"></div>
+
+  <main class="layout-container">
+    <!-- Left: Live Video & Canvas Overlay -->
+    <section class="video-section">
+      <div class="video-wrapper">
+        <video id="webcamVideo" autoplay playsinline muted></video>
+        <canvas id="overlayCanvas"></canvas>
+        <div id="livenessBadge" class="liveness-badge">Liveness: Not Checked</div>
+        <div id="warmupOverlay" class="warmup-overlay hidden">
+          <div class="spinner"></div>
+          <p>Warming up models...</p>
+        </div>
+      </div>
+      <div class="video-meta">
+        <span id="fpsDisplay">FPS: 0</span>
+        <span id="rttDisplay">RTT: 0 ms</span>
+        <span id="resDisplay">480p downscaled</span>
+      </div>
+    </section>
+
+    <!-- Right: Control Panel & Tabs -->
+    <section class="panel-section">
+      <div class="tab-buttons">
+        <button id="tabMonitorBtn" class="tab-btn active" onclick="switchTab('monitor')">Live Recognition</button>
+        <button id="tabEnrollBtn" class="tab-btn" onclick="switchTab('enroll')">Enroll Person</button>
+        <button id="tabPeopleBtn" class="tab-btn" onclick="switchTab('people')">Enrolled People</button>
+      </div>
+
+      <!-- Tab 1: Live Monitor -->
+      <div id="tabMonitor" class="tab-content active">
+        <div class="card result-card">
+          <div class="decision-display">
+            <span class="decision-label" id="decisionText">NO FACE</span>
+            <span class="person-name" id="personNameText">—</span>
+          </div>
+          <div class="score-container">
+            <div class="score-labels">
+              <span>Similarity Score: <strong id="scoreVal">0.000</strong></span>
+              <span>Threshold: <strong id="threshDisplay">0.150</strong></span>
+            </div>
+            <div class="score-bar-bg">
+              <div id="scoreBarFill" class="score-bar-fill"></div>
+              <div id="thresholdMarker" class="threshold-marker"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card timing-card">
+          <h3>Stage Latencies (ms)</h3>
+          <div class="latency-grid">
+            <div class="latency-item"><span class="k">Detect</span><span class="v" id="latDetect">0.0</span></div>
+            <div class="latency-item"><span class="k">Align</span><span class="v" id="latAlign">0.0</span></div>
+            <div class="latency-item"><span class="k">Embed</span><span class="v" id="latEmbed">0.0</span></div>
+            <div class="latency-item"><span class="k">Match</span><span class="v" id="latMatch">0.0</span></div>
+            <div class="latency-item total"><span class="k">Total</span><span class="v" id="latTotal">0.0</span></div>
+          </div>
+        </div>
+
+        <div class="card config-card">
+          <h3>Match Threshold</h3>
+          <div class="slider-row">
+            <input type="range" id="thresholdSlider" min="0.00" max="1.00" step="0.01" value="0.15">
+            <span id="sliderValueText" class="slider-val">0.15</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Enroll -->
+      <div id="tabEnroll" class="tab-content">
+        <div class="card">
+          <h3>Enroll New Identity</h3>
+          <p class="hint">Enter a name and capture 5 video frames.</p>
+          <div class="form-group">
+            <label for="enrollName">Full Name</label>
+            <input type="text" id="enrollName" placeholder="e.g. Alex Smith" autocomplete="off">
+          </div>
+          <button id="captureBtn" class="btn primary-btn" onclick="startCapture()">Capture 5 Frames</button>
+          <div id="enrollProgressContainer" class="progress-container hidden">
+            <div class="progress-bar-bg"><div id="enrollProgressBar" class="progress-bar-fill"></div></div>
+            <p id="enrollProgressText" class="progress-text">Capturing frame 0 of 5...</p>
+          </div>
+          <div id="thumbnailStrip" class="thumbnail-strip"></div>
+          <button id="submitEnrollBtn" class="btn success-btn hidden" onclick="submitEnrollment()">Save Enrollment</button>
+          <div id="enrollStatus" class="enroll-status"></div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Enrolled People List -->
+      <div id="tabPeople" class="tab-content">
+        <div class="card">
+          <div class="people-header">
+            <h3>Registered Identities</h3>
+            <button class="btn small-btn" onclick="loadPeople()">Refresh</button>
+          </div>
+          <ul id="peopleList" class="people-list"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

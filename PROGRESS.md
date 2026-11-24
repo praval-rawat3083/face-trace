@@ -532,5 +532,84 @@ unenrolled_blair.jpg           | UNKNOWN    | George_W_Bush        |   0.0392 | 
   - Default similarity threshold set to 0.15 (configurable via command-line argument).
 - **Next step:** Implement liveness detection module or proceed to REST API module.
 
+### Step 9: Live Web Interface and Spring Boot REST API (2026-11-24 18:13)
+- **Status:** done
+- **What was built:** Built the Spring Boot REST API layer in module `api` bound strictly to localhost (`127.0.0.1:8080`). Instantiated `Pipeline` as a singleton bean with single-thread embedder (`faceid.embedder.threads=1`) and ran 10 warm-up inferences on a synthetic image before reporting ready. Serialized non-thread-safe pipeline operations with a `ReentrantLock` that returns HTTP 429 immediately when busy (never queueing). Exposed endpoints: `GET /api/health`, `POST /api/identify` (raw JPEG body returning decision, name, score, threshold, normalized box fractions, stage timings, and placeholder liveness), `POST /api/enroll` (multipart frames), `GET /api/people`, `DELETE /api/people/{id}`, and `POST /api/config` (runtime threshold adjustments). Designed an offline, hand-crafted vanilla HTML/CSS/JS frontend in `api/src/main/resources/static/` with live webcam stream, offscreen 480px JPEG downscaling, single-in-flight request throttling (>=100ms interval), smooth bounding box interpolation (`requestAnimationFrame`), mirror support, 3-frame temporal confirmation, threshold slider, multi-frame capture with progress/thumbnails, and people management. Verified with 50 sequential identify requests against localhost.
+- **Files created or changed:**
+  - `SPEC.md`: Updated working scope to allow hand-written HTML/CSS/vanilla-JS page without JS frameworks.
+  - `core/src/main/java/com/faceid/core/PipelineResult.java`: Added `NormalizedBox box` record component.
+  - `core/src/main/java/com/faceid/core/Pipeline.java`: Populated normalized face coordinates and set `bestName = null` when decision is not MATCH.
+  - `storage/src/main/java/com/faceid/storage/FaceStore.java`: Added `deletePerson(long id)` method.
+  - `api/pom.xml`: Added repackage execution to `spring-boot-maven-plugin`.
+  - `api/src/main/resources/application.properties`: Server configuration binding to `127.0.0.1:8080`.
+  - `api/src/main/java/com/faceid/api/FaceIdApplication.java`: Spring Boot main application entry point.
+  - `api/src/main/java/com/faceid/api/PipelineService.java`: Singleton pipeline service with lock concurrency control, warm-up, and H2 store delegation.
+  - `api/src/main/java/com/faceid/api/FaceIdController.java`: REST endpoints for health, identify, enroll, people, and config.
+  - `api/src/main/java/com/faceid/api/IdentifyResponse.java`: Response DTO with decision, name, score, threshold, box, timing, and liveness.
+  - `api/src/main/java/com/faceid/api/HealthResponse.java`: Health check DTO.
+  - `api/src/main/java/com/faceid/api/ConfigRequest.java`: Runtime configuration request DTO.
+  - `api/src/main/java/com/faceid/api/EnrollResponse.java`: Enrollment response DTO.
+  - `api/src/main/resources/static/index.html`: Responsive dark-themed live video UI with consent notice.
+  - `api/src/main/resources/static/style.css`: Clean offline styling using system fonts.
+  - `api/src/main/resources/static/app.js`: Client-side frame dispatcher, smooth box interpolation, temporal confirmation, and management tabs.
+  - `PROGRESS.md`: Recorded completion of Step 9.
+- **How to run it:**
+  - Build executable jar: `mvn clean package -DskipTests`
+  - Start server: `java -jar api/target/api-1.0.0-SNAPSHOT.jar`
+  - Open UI in browser: `http://127.0.0.1:8080/`
+- **Result observed:**
+```
+[Health Check]
+{
+    "status":  "UP",
+    "modelsLoaded":  true,
+    "warmedUp":  true,
+    "peopleCount":  2,
+    "threshold":  0.15
+}
+
+[Sample Identify Response]
+{
+    "decision":  "MATCH",
+    "name":  "Pratibha",
+    "score":  0.69042224,
+    "threshold":  0.15,
+    "box":  {
+                "x":  0.3212520751953125,
+                "y":  0.2865516357421875,
+                "width":  0.363693115234375,
+                "height":  0.46879220581054687
+            },
+    "timing":  {
+                   "detectMs":  63.1331,
+                   "alignMs":  154.5241,
+                   "embedMs":  280.1476,
+                   "matchMs":  72.1983,
+                   "totalMs":  570.9665
+               },
+    "liveness":  {
+                     "checked":  false
+                 }
+}
+
+[50 Sequential Identify Requests Benchmark]
+==================================================
+       50 Sequential Identify Requests Results     
+==================================================
+Total Requests : 50
+Mean RTT       : 118.70 ms
+Median RTT     : 97.65 ms
+p95 RTT        : 227.87 ms
+Min RTT        : 56.08 ms
+Max RTT        : 693.30 ms
+==================================================
+```
+- **Known issues / shortcuts taken:** None. Offline, no CDN dependencies.
+- **Decisions made that affect the paper:**
+  - Non-blocking pipeline serialization with HTTP 429 ensures deterministic latency under high concurrent load.
+  - Mean round-trip latency on localhost is ~118.70 ms (median 97.65 ms).
+- **Next step:** Integration of liveness detection model into Pipeline.
+
+
 
 

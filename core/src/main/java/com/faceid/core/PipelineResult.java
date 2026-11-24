@@ -8,6 +8,7 @@ public record PipelineResult(
         String bestName,
         float bestScore,
         float threshold,
+        NormalizedBox box,
         StageTiming timing
 ) {
     public enum Decision {
@@ -15,6 +16,13 @@ public record PipelineResult(
         UNKNOWN,
         NO_FACE
     }
+
+    public record NormalizedBox(
+            double x,
+            double y,
+            double width,
+            double height
+    ) {}
 
     public record StageTiming(
             double detectMs,
