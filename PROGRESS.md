@@ -435,4 +435,102 @@ match (N=100000)     1          synthetic       114.043      114.575    156.271 
   - Linear 1:N cosine scan achieves sub-millisecond search for galleries up to N = 1,000 (0.33 ms mean) and ~11 ms for N = 10,000.
 - **Next step:** Implement liveness checker or encrypted biometric storage module.
 
+### Step 8: Prompt 5 - Template Encryption, H2 Storage, and Pipeline Identification (2026-11-24 17:50)
+- **Status:** done
+- **What was built:** Implemented `TemplateCrypto` in `core` using AES-256-GCM with unique 12-byte random nonces prepended to ciphertexts and master key loaded strictly from environment variable `TEMPLATE_KEY` (rejecting missing/invalid keys with clear errors, no fallbacks). Implemented `FaceStore` in module `storage` using H2 database file mode at `data/faceid.mv.db`, maintaining relational tables for `people` and `templates` with encrypted embeddings at rest. Implemented `Pipeline` in `core` using single instances of detector, aligner, and embedder (intra-op threads defaulting to 1 via system property `faceid.embedder.threads`), clear extension comments for future liveness insertion between align and embed, and brute-force 1:N cosine matching with configurable threshold (default 0.15). Implemented `Demo` CLI with `enroll <folder>` and `identify <folder/image>` commands, verifying table row counts, per-stage timings, decision states (`MATCH`, `UNKNOWN`, `NO_FACE`), and database ciphertext storage.
+- **Files created or changed:**
+  - `core/src/main/java/com/faceid/core/TemplateCrypto.java`: AES-256-GCM encryption/decryption of 512-d embeddings using `TEMPLATE_KEY` env var.
+  - `core/src/main/java/com/faceid/core/TemplateStore.java`: Storage interface decoupling `core` from database implementation.
+  - `core/src/main/java/com/faceid/core/EnrolledTemplate.java`: Record representing decrypted template.
+  - `core/src/main/java/com/faceid/core/PipelineResult.java`: Decision (`MATCH`, `UNKNOWN`, `NO_FACE`), best name, score, threshold, and timing record.
+  - `core/src/main/java/com/faceid/core/Pipeline.java`: Orchestrator for face enrollment and 1:N identification.
+  - `core/src/test/java/com/faceid/core/TemplateCryptoTest.java`: Unit tests verifying round-trip encryption/decryption, distinct nonces, tampered ciphertext rejection, and key validation.
+  - `storage/pom.xml`: Added `exec-maven-plugin` configuration for `com.faceid.storage.Demo`.
+  - `storage/src/main/java/com/faceid/storage/Person.java`: Enrolled person record.
+  - `storage/src/main/java/com/faceid/storage/FaceStore.java`: H2 file-mode database persistence with automatic encryption of embeddings at rest.
+  - `storage/src/main/java/com/faceid/storage/Demo.java`: CLI tool supporting `enroll` and `identify` workflows with database ciphertext verification.
+  - `storage/src/test/java/com/faceid/storage/FaceStoreTest.java`: Unit tests verifying CRUD operations, template loading, cascading deletion, and database ciphertext format.
+  - `PROGRESS.md`: Recorded Step 8 log.
+- **How to run it:**
+  - `mvn -q exec:java -pl storage "-Dexec.args=enroll data/enroll"`
+  - `mvn -q exec:java -pl storage "-Dexec.args=identify data/test"`
+- **Result observed:**
+```
+[Enroll output]
+==================================================
+               Face ID System Demo                
+==================================================
+Command        : enroll
+Target Path    : C:\Users\prati\Desktop\facial-identification-system\data\enroll
+Threshold      : 0.1500
+Database       : data/faceid.mv.db
+
+Enrolling people from subdirectories...
+--------------------------------------------------
+
+[Person] George_W_Bush (3 photos found):
+  - 1.jpg                     : ENROLLED (detect 27.4 ms, align 18.1 ms, embed 34.1 ms, total 92.1 ms)
+  - 2.jpg                     : ENROLLED (detect 6.4 ms, align 0.3 ms, embed 21.7 ms, total 31.2 ms)
+  - 3.jpg                     : ENROLLED (detect 8.6 ms, align 0.8 ms, embed 24.2 ms, total 35.0 ms)
+
+[Person] Pratibha (3 photos found):
+  - 1.jpg                     : ENROLLED (detect 5.4 ms, align 0.2 ms, embed 18.0 ms, total 24.9 ms)
+  - 2.jpg                     : ENROLLED (detect 4.1 ms, align 0.2 ms, embed 21.2 ms, total 27.5 ms)
+  - 3.jpg                     : ENROLLED (detect 5.1 ms, align 0.3 ms, embed 16.1 ms, total 22.4 ms)
+
+==================================================
+       Database Status & Security Verification     
+==================================================
+Table [people]    row count : 2
+Table [templates] row count : 6
+
+Ciphertext Verification in Database (showing first 3 templates):
+-----------------------------------------------------------------
+Template ID : 1 (Person ID 1, Name: George_W_Bush)
+  - Total encrypted length : 2076 bytes (12-byte nonce + 2048-byte ciphertext + 16-byte GCM tag)
+  - Random 12-byte Nonce   : aa0619b673bc84fa7c58503a
+  - Ciphertext Prefix (hex): be8266fe4b160f5d499c991cb4ba5f6f...
+  - Storage Security Check : CONFIRMED CIPHERTEXT (high-entropy encrypted bytes, no plaintext floats)
+
+Template ID : 2 (Person ID 1, Name: George_W_Bush)
+  - Total encrypted length : 2076 bytes (12-byte nonce + 2048-byte ciphertext + 16-byte GCM tag)
+  - Random 12-byte Nonce   : ec729c964b4bd3a46b7f3fcb
+  - Ciphertext Prefix (hex): 3c3d8549249f584f6ef68b3207f92c0a...
+  - Storage Security Check : CONFIRMED CIPHERTEXT (high-entropy encrypted bytes, no plaintext floats)
+
+Template ID : 3 (Person ID 1, Name: George_W_Bush)
+  - Total encrypted length : 2076 bytes (12-byte nonce + 2048-byte ciphertext + 16-byte GCM tag)
+  - Random 12-byte Nonce   : 891466a341856e1e96b01ab7
+  - Ciphertext Prefix (hex): 5def2a2ca27ccf66a84a325bc7b6de5c...
+  - Storage Security Check : CONFIRMED CIPHERTEXT (high-entropy encrypted bytes, no plaintext floats)
+
+==================================================
+
+[Identify output]
+==================================================
+               Face ID System Demo                
+==================================================
+Command        : identify
+Target Path    : C:\Users\prati\Desktop\facial-identification-system\data\test
+Threshold      : 0.1500
+Database       : data/faceid.mv.db
+
+Identifying 4 image(s)...
+------------------------------------------------------------------------------------------------------------------------
+Image File                     | Decision   | Matched Name         |    Score |  Threshold | Stage Timings (detect/align/embed/match/total ms)
+------------------------------------------------------------------------------------------------------------------------
+bush_test.jpg                  | MATCH      | George_W_Bush        |   0.5813 |     0.1500 | 29.1 / 21.8 / 34.3 / 19.39 / 105.4 ms
+no_face.jpg                    | NO_FACE    | None                 |      N/A |     0.1500 | 3.4 / 0.0 / 0.0 / 0.00 / 3.4 ms
+pratibha_test.jpg              | MATCH      | Pratibha             |   0.6904 |     0.1500 | 7.2 / 0.3 / 24.2 / 2.44 / 34.1 ms
+unenrolled_blair.jpg           | UNKNOWN    | George_W_Bush        |   0.0392 |     0.1500 | 3.7 / 0.2 / 18.5 / 1.67 / 24.1 ms
+------------------------------------------------------------------------------------------------------------------------
+```
+- **Known issues / shortcuts taken:** Liveness check hook structured with explicit insertion point comments in `Pipeline.java` awaiting model integration.
+- **Decisions made that affect the paper:**
+  - AES-256-GCM with 12-byte random nonce and 128-bit authentication tag stored directly with ciphertext (total length 2076 bytes for 512-d float vectors).
+  - Identification scoring evaluates person by their best matching enrolled template.
+  - Default similarity threshold set to 0.15 (configurable via command-line argument).
+- **Next step:** Implement liveness detection module or proceed to REST API module.
+
+
 
