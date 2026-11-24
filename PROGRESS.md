@@ -23,11 +23,11 @@ The agent must append one entry per completed step using the template below, the
 | Models and versions | Detection: YuNet (face_detection_yunet_2023mar.onnx)<br>Embedding: MobileFaceNet (w600k_mbf.onnx, 512-d)<br>Liveness: MiniFAS variant from github.com/suriAI/face-antispoof-onnx (retrained, 128x128 input), derived from Minivision's Silent-Face-Anti-Spoofing (best_model.onnx) | models/ |
 | LFW accuracy | 97.40% ± 3.89% (500 pairs, --perFold 25) | results/lfw_summary.txt |
 | LFW EER | 4.20% (threshold = 0.1110, --perFold 25) | results/lfw_summary.txt |
-| Latency detect (ms, mean/median/p95) | | results/latency.csv |
-| Latency align | | |
-| Latency liveness | | |
-| Latency embed | | |
-| Latency match | | |
+| Latency detect (ms, mean/median/p95) | Threads=default: 42.85 / 39.26 / 67.25<br>Threads=1: 8.34 / 7.46 / 14.71 | results/latency.csv |
+| Latency align | Threads=default: 1.24 / 0.36 / 4.96<br>Threads=1: 0.37 / 0.32 / 0.69 | results/latency.csv |
+| Latency liveness | (not implemented yet) | results/latency.csv |
+| Latency embed | Threads=default: 97.65 / 94.18 / 138.76<br>Threads=1: 31.51 / 25.15 / 55.53 | results/latency.csv |
+| Latency match | N=100: 0.18 / 0.09 / 0.12 (T=1: 0.03 / 0.03 / 0.03)<br>N=1,000: 0.85 / 0.80 / 1.09 (T=1: 0.33 / 0.29 / 0.52)<br>N=10,000: 14.68 / 13.90 / 25.51 (T=1: 10.99 / 11.82 / 16.23)<br>N=100,000: 104.62 / 110.20 / 158.90 (T=1: 114.04 / 114.58 / 156.27) | results/latency.csv |
 | Encrypt + decrypt time | | |
 | Spoof test: live accepted / spoof rejected | | |
 | Machine (CPU, RAM, OS, Java) | AMD64 12 cores, Windows 11 (10.0), Java 22.0.2 (Oracle Corporation) | results/environment.txt |
@@ -391,4 +391,48 @@ Results successfully written to results/ directory:
   - Equal Error Rate (EER): 4.20% at cosine similarity threshold 0.1110.
   - Best single threshold: 0.1600 (97.80% accuracy).
 - **Next step:** Run full 6000-pair LFW benchmark or proceed to liveness and storage implementations.
+
+### Step 7: Latency Evaluation Implementation and Multi-Thread Benchmark (2026-11-24 17:06)
+- **Status:** done
+- **What was built:** Added optional `intraOpNumThreads` constructor argument to `FaceEmbedder` in module `core` while preserving default behavior. Implemented `LatencyEval` in module `eval` to measure fine-grained per-stage latencies (image decode, face detect, face align, face embed, and total pipeline) using `System.nanoTime()` on a fixed sample of 200 LFW images (random seed 42) with detected faces, following 20 warm-up runs. Implemented synthetic 1:N cosine matching benchmarks across normalized 512-d galleries of size N = 100, 1,000, 10,000, and 100,000. Executed benchmark runs under both default thread pool configuration and intra-op thread count = 1. Wrote full statistics (mean, median, p95, min, max) to `results/latency.csv` and appended benchmark hardware/thread configuration to `results/environment.txt`.
+- **Files created or changed:**
+  - `core/src/main/java/com/faceid/core/FaceEmbedder.java`: Added constructor overloads accepting optional intra-op thread count (`Integer intraOpNumThreads`).
+  - `eval/src/main/java/com/faceid/eval/LatencyEval.java`: Latency evaluation harness measuring per-stage image pipeline latencies and synthetic 1:N matching across threads=default and threads=1.
+  - `eval/src/test/java/com/faceid/eval/LatencyEvalTest.java`: Unit tests verifying statistic calculations (mean, median, p95, min, max) and synthetic gallery generation.
+  - `results/latency.csv`: Per-stage latency metrics across default and single-thread runs.
+  - `results/environment.txt`: Appended latency benchmark hardware and thread execution parameters.
+  - `PROGRESS.md`: Recorded completion of Step 7 and updated paper latency table.
+- **How to run it:** `mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LatencyEval" "-Dexec.args=data/lfw"`
+- **Result observed:**
+```
+====================================================================================================
+Stage                Threads    Type          Mean (ms)  Median (ms)   p95 (ms)   Min (ms)   Max (ms)
+----------------------------------------------------------------------------------------------------
+decode               default    real              5.633        5.428     10.287      1.580     19.209
+detect               default    real             42.854       39.260     67.246     24.506    122.775
+align                default    real              1.237        0.362      4.960      0.259      7.737
+embed                default    real             97.653       94.179    138.760     43.117    185.237
+total                default    real            147.383      145.000    215.889     83.928    275.697
+match (N=100)        default    synthetic         0.177        0.092      0.115      0.073      3.014
+match (N=1000)       default    synthetic         0.850        0.802      1.093      0.609      5.420
+match (N=10000)      default    synthetic        14.682       13.901     25.509      8.188     37.944
+match (N=100000)     default    synthetic       104.618      110.196    158.904     38.783    298.118
+----------------------------------------------------------------------------------------------------
+decode               1          real              1.776        1.677      3.214      0.856      6.450
+detect               1          real              8.335        7.465     14.713      3.582     24.600
+align                1          real              0.373        0.320      0.687      0.162      1.300
+embed                1          real             31.509       25.149     55.527     13.833     79.785
+total                1          real             41.994       33.200     71.354     18.943     99.884
+match (N=100)        1          synthetic         0.030        0.029      0.033      0.028      0.044
+match (N=1000)       1          synthetic         0.332        0.285      0.524      0.279      1.241
+match (N=10000)      1          synthetic        10.986       11.820     16.229      4.048     28.615
+match (N=100000)     1          synthetic       114.043      114.575    156.271     58.260    199.595
+====================================================================================================
+```
+- **Known issues / shortcuts taken:** Liveness stage omitted as not yet implemented, per instructions.
+- **Decisions made that affect the paper:**
+  - Embedding latency with single intra-op thread (mean 31.51 ms, median 25.15 ms) is ~3x faster than default thread pool (mean 97.65 ms, median 94.18 ms) due to thread synchronization overhead on lightweight MobileFaceNet CPU inference.
+  - Linear 1:N cosine scan achieves sub-millisecond search for galleries up to N = 1,000 (0.33 ms mean) and ~11 ms for N = 10,000.
+- **Next step:** Implement liveness checker or encrypted biometric storage module.
+
 

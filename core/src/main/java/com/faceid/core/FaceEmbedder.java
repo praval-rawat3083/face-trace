@@ -41,18 +41,30 @@ public class FaceEmbedder implements AutoCloseable {
     private final String outputName;
 
     public FaceEmbedder() {
-        this(findDefaultModelPath());
+        this(findDefaultModelPath(), null);
     }
 
     public FaceEmbedder(Path modelPath) {
+        this(modelPath, null);
+    }
+
+    public FaceEmbedder(Integer intraOpNumThreads) {
+        this(findDefaultModelPath(), intraOpNumThreads);
+    }
+
+    public FaceEmbedder(Path modelPath, Integer intraOpNumThreads) {
         if (modelPath == null || !Files.exists(modelPath)) {
             throw new IllegalArgumentException("Embedding model file not found: " + modelPath);
         }
 
         try {
             this.env = OrtEnvironment.getEnvironment();
-            OrtSession.SessionOptions options = new OrtSession.SessionOptions();
-            this.session = env.createSession(modelPath.toAbsolutePath().toString(), options);
+            try (OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
+                if (intraOpNumThreads != null && intraOpNumThreads > 0) {
+                    options.setIntraOpNumThreads(intraOpNumThreads);
+                }
+                this.session = env.createSession(modelPath.toAbsolutePath().toString(), options);
+            }
 
             // Read input and output names dynamically from session (never hard-coded)
             this.inputName = session.getInputNames().iterator().next();
