@@ -1,7 +1,10 @@
 package com.faceid.core;
 
 import nu.pattern.OpenCV;
+import org.opencv.core.CvType;
 import org.opencv.core.Mat;
+import org.opencv.core.Point;
+import org.opencv.core.Scalar;
 
 import java.util.*;
 
@@ -55,6 +58,77 @@ public class Pipeline implements AutoCloseable {
 
     public void setThreshold(float threshold) {
         this.threshold = threshold;
+    }
+
+    /**
+     * Warms each pipeline stage separately with synthetic inputs for the specified iterations:
+     * 1. Detector on a generated image.
+     * 2. Aligner with 5 fixed synthetic landmark points on a generated image.
+     * 3. Embedder with a generated 112x112 image.
+     * 4. Matcher against a small synthetic gallery.
+     *
+     * @param iterations Number of warm-up iterations per stage (e.g. 10)
+     */
+    public void warmUp(int iterations) {
+        // 1. Detector: 10 iterations on a generated image
+        Mat detectImg = new Mat(320, 320, CvType.CV_8UC3, new Scalar(128, 128, 128));
+        try {
+            for (int i = 0; i < iterations; i++) {
+                detector.detect(detectImg);
+            }
+        } finally {
+            detectImg.release();
+        }
+
+        // 2. Aligner: 10 iterations with 5 fixed synthetic landmarks on a generated image
+        Mat alignImg = new Mat(320, 320, CvType.CV_8UC3, new Scalar(128, 128, 128));
+        Point[] syntheticLandmarks = new Point[]{
+                new Point(38.0, 51.0),
+                new Point(73.0, 51.0),
+                new Point(56.0, 71.0),
+                new Point(41.0, 92.0),
+                new Point(70.0, 92.0)
+        };
+        try {
+            for (int i = 0; i < iterations; i++) {
+                Mat aligned = aligner.align(alignImg, syntheticLandmarks);
+                if (aligned != null) {
+                    aligned.release();
+                }
+            }
+        } finally {
+            alignImg.release();
+        }
+
+        // 3. Embedder: 10 iterations on a generated 112x112 image
+        Mat embedImg = new Mat(112, 112, CvType.CV_8UC3, new Scalar(128, 128, 128));
+        try {
+            for (int i = 0; i < iterations; i++) {
+                embedder.embed(embedImg);
+            }
+        } finally {
+            embedImg.release();
+        }
+
+        // 4. Matcher: 10 iterations against a small synthetic gallery
+        float[] query = new float[512];
+        float[][] gallery = new float[10][512];
+        for (int d = 0; d < 512; d++) {
+            query[d] = 1.0f / (float) Math.sqrt(512);
+            for (int g = 0; g < 10; g++) {
+                gallery[g][d] = 1.0f / (float) Math.sqrt(512);
+            }
+        }
+        for (int i = 0; i < iterations; i++) {
+            for (int g = 0; g < 10; g++) {
+                Matcher.cosine(query, gallery[g]);
+            }
+        }
+
+        // Also warm store template loading if store is present
+        if (store != null) {
+            store.loadAllTemplates();
+        }
     }
 
     /**

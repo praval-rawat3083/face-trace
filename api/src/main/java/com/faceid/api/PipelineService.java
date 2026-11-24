@@ -44,18 +44,13 @@ public class PipelineService {
         this.pipeline = new Pipeline(store, Pipeline.DEFAULT_THRESHOLD);
         this.modelsLoaded = true;
 
-        // 3. Run 10 warm-up inferences on a generated test image
-        log.info("Running 10 warm-up inferences on synthetic test image...");
-        Mat testImg = new Mat(320, 320, CvType.CV_8UC3, new Scalar(128, 128, 128));
-        try {
-            for (int i = 0; i < 10; i++) {
-                pipeline.identify(testImg);
-            }
-        } finally {
-            testImg.release();
-        }
+        // 3. Warm each stage separately with synthetic inputs, 10 iterations each:
+        // detector, aligner with 5 fixed landmarks, embedder on 112x112, matcher on small gallery
+        log.info("Warming each pipeline stage separately with synthetic inputs (10 iterations each)...");
+        pipeline.warmUp(10);
+
         this.warmedUp = true;
-        log.info("Pipeline ready. Initial threshold: {}, Enrolled people: {}",
+        log.info("All pipeline stages warmed up successfully. Pipeline ready. Initial threshold: {}, Enrolled people: {}",
                 pipeline.getThreshold(), store.getPeopleCount());
     }
 

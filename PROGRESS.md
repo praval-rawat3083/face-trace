@@ -610,6 +610,45 @@ Max RTT        : 693.30 ms
   - Mean round-trip latency on localhost is ~118.70 ms (median 97.65 ms).
 - **Next step:** Integration of liveness detection model into Pipeline.
 
+### Step 10: Per-Stage Pipeline Warm-Up Optimization (2026-11-24 18:22)
+- **Status:** done
+- **What was built:** Optimized the pipeline warm-up sequence in `Pipeline` and `PipelineService`. Previously, the blank synthetic test image contained no face, skipping alignment, embedding, and matching during warm-up, causing the first real face request to incur a 570.9 ms cold-start latency spike. Implemented `warmUp(int iterations)` in `Pipeline` that primes each stage separately with synthetic inputs for 10 iterations each: (1) `FaceDetector` on a generated 320x320 Mat, (2) `FaceAligner` on a generated Mat with 5 fixed synthetic landmarks, (3) `FaceEmbedder` on a generated 112x112 Mat (priming ONNX Runtime CPU session graphs and tensor buffers), and (4) `Matcher` against a small synthetic gallery. `PipelineService` now reports `warmedUp=true` only after all individual stage warm-ups complete. Verified with 6 sequential requests of a real face image (`data/test/pratibha_test.jpg`): the first request took only 40.6 ms server time (97.02 ms RTT), closely matching subsequent steady-state requests (21.3–26.5 ms server time).
+- **Files created or changed:**
+  - `core/src/main/java/com/faceid/core/Pipeline.java`: Added `warmUp(int iterations)` method running stage-by-stage synthetic inputs.
+  - `api/src/main/java/com/faceid/api/PipelineService.java`: Updated `@PostConstruct init()` to invoke `pipeline.warmUp(10)` across all stages before reporting `warmedUp=true`.
+  - `PROGRESS.md`: Recorded completion of Step 10.
+- **How to run it:**
+  - Start server: `java -jar api/target/api-1.0.0-SNAPSHOT.jar`
+  - Send 6 sequential identify requests with a real face image
+- **Result observed:**
+```
+[Health Check]
+{
+    "status":  "UP",
+    "modelsLoaded":  true,
+    "warmedUp":  true,
+    "peopleCount":  2,
+    "threshold":  0.15
+}
+
+[6 Sequential Real Face Identify Requests (/api/identify)]
+------------------------------------------------------------------------------------------------------------------------
+Req#  | Decision | Matched Name    | Score    | RTT (ms)   | Stage Timings: detect / align / embed / match / total (ms)
+------------------------------------------------------------------------------------------------------------------------
+1     | MATCH    | Pratibha        | 0.6904   | 97.02      | 11.8 / 0.2 / 20.1 / 6.84 / 40.6 ms
+2     | MATCH    | Pratibha        | 0.6904   | 30.22      | 4.1 / 0.4 / 17.4 / 2.00 / 23.9 ms
+3     | MATCH    | Pratibha        | 0.6904   | 35.47      | 6.7 / 0.5 / 16.0 / 2.60 / 25.9 ms
+4     | MATCH    | Pratibha        | 0.6904   | 26.09      | 4.8 / 0.2 / 15.2 / 1.59 / 21.8 ms
+5     | MATCH    | Pratibha        | 0.6904   | 30.90      | 9.7 / 0.5 / 14.9 / 1.33 / 26.5 ms
+6     | MATCH    | Pratibha        | 0.6904   | 25.89      | 5.4 / 0.3 / 14.4 / 1.05 / 21.3 ms
+------------------------------------------------------------------------------------------------------------------------
+```
+- **Known issues / shortcuts taken:** None.
+- **Decisions made that affect the paper:**
+  - Stage-by-stage synthetic warm-up effectively eliminates cold-start latency spike on the first request (first request server time reduced from 570.9 ms to 40.6 ms).
+- **Next step:** Integration of liveness detection model into Pipeline.
+
+
 
 
 
