@@ -37,6 +37,7 @@ const thresholdMarker = document.getElementById('thresholdMarker');
 
 const latDetect = document.getElementById('latDetect');
 const latAlign = document.getElementById('latAlign');
+const latLiveness = document.getElementById('latLiveness');
 const latEmbed = document.getElementById('latEmbed');
 const latMatch = document.getElementById('latMatch');
 const latTotal = document.getElementById('latTotal');
@@ -45,6 +46,10 @@ const fpsDisplay = document.getElementById('fpsDisplay');
 const rttDisplay = document.getElementById('rttDisplay');
 const thresholdSlider = document.getElementById('thresholdSlider');
 const sliderValueText = document.getElementById('sliderValueText');
+const livenessSlider = document.getElementById('livenessSlider');
+const livenessSliderValueText = document.getElementById('livenessSliderValueText');
+const livenessBadge = document.getElementById('livenessBadge');
+let currentLivenessThreshold = 0.50;
 
 // Tabs
 function switchTab(tabId) {
@@ -74,6 +79,9 @@ async function checkHealth() {
       serviceBadge.className = 'badge ready';
       warmupOverlay.classList.add('hidden');
       updateThresholdDisplay(data.threshold);
+      if (data.livenessThreshold !== undefined) {
+        updateLivenessThresholdDisplay(data.livenessThreshold);
+      }
     } else {
       serviceBadge.textContent = 'Warming Up';
       serviceBadge.className = 'badge';
@@ -103,6 +111,12 @@ function updateThresholdDisplay(val) {
   sliderValueText.textContent = currentThreshold.toFixed(2);
   threshDisplay.textContent = currentThreshold.toFixed(3);
   thresholdMarker.style.left = (currentThreshold * 100) + '%';
+}
+
+function updateLivenessThresholdDisplay(val) {
+  currentLivenessThreshold = parseFloat(val);
+  livenessSlider.value = currentLivenessThreshold.toFixed(3);
+  livenessSliderValueText.textContent = currentLivenessThreshold.toFixed(3);
 }
 
 // 2. Camera Setup
@@ -188,28 +202,66 @@ function handleIdentificationResult(data) {
   if (data.timing) {
     latDetect.textContent = data.timing.detectMs.toFixed(1);
     latAlign.textContent = data.timing.alignMs.toFixed(1);
+    if (latLiveness && data.timing.livenessMs !== undefined) {
+      latLiveness.textContent = data.timing.livenessMs.toFixed(1);
+    }
     latEmbed.textContent = data.timing.embedMs.toFixed(1);
     latMatch.textContent = data.timing.matchMs.toFixed(2);
     latTotal.textContent = data.timing.totalMs.toFixed(1);
   }
 
+  // Liveness badge: green 'Live 0.97', red 'Spoof suspected 0.31', grey 'not checked'
+  if (!data.liveness || !data.liveness.checked) {
+    livenessBadge.textContent = 'not checked';
+    livenessBadge.className = 'liveness-badge not-checked';
+  } else {
+    const pReal = (data.liveness.pReal !== null && data.liveness.pReal !== undefined) ? data.liveness.pReal : 0;
+    const passed = data.liveness.passed;
+    if (passed && dec !== 'SPOOF') {
+      livenessBadge.textContent = `Live ${pReal.toFixed(2)}`;
+      livenessBadge.className = 'liveness-badge live';
+    } else {
+      livenessBadge.textContent = `Spoof suspected ${pReal.toFixed(2)}`;
+      livenessBadge.className = 'liveness-badge spoof';
+    }
+  }
+
   decisionText.className = 'decision-label ' + dec;
 
-  if (dec === 'MATCH') {
-    if (data.name === lastMatchedName) {
-      consecutiveMatches++;
+  if (dec === 'SPOOF') {
+    consecutiveMatches = 0;
+    confirmedName = null;
+    lastMatchedName = null;
+    decisionText.textContent = 'SPOOF';
+    personNameText.textContent = 'Spoof suspected';
+    currentColor = '#ef4444';
+    currentLabel = 'Spoof suspected';
+  } else if (dec === 'MATCH') {
+    const isLive = !data.liveness || !data.liveness.checked || data.liveness.passed;
+    if (isLive) {
+      if (data.name === lastMatchedName) {
+        consecutiveMatches++;
+      } else {
+        consecutiveMatches = 1;
+        lastMatchedName = data.name;
+      }
+      // Require 3 consecutive live results before confirming a name
+      if (consecutiveMatches >= 3) {
+        confirmedName = data.name;
+      }
+      decisionText.textContent = 'MATCH (' + consecutiveMatches + '/3)';
+      personNameText.textContent = confirmedName || (data.name + ' (confirming...)');
+      currentColor = '#22c55e';
+      currentLabel = confirmedName ? `${confirmedName} (${score.toFixed(2)})` : `Verifying... (${score.toFixed(2)})`;
     } else {
-      consecutiveMatches = 1;
-      lastMatchedName = data.name;
+      consecutiveMatches = 0;
+      confirmedName = null;
+      lastMatchedName = null;
+      decisionText.textContent = 'SPOOF';
+      personNameText.textContent = 'Spoof suspected';
+      currentColor = '#ef4444';
+      currentLabel = 'Spoof suspected';
     }
-    // Confirmed after 3 consecutive matching results
-    if (consecutiveMatches >= 3) {
-      confirmedName = data.name;
-    }
-    decisionText.textContent = 'MATCH (' + consecutiveMatches + '/3)';
-    personNameText.textContent = confirmedName || (data.name + ' (confirming...)');
-    currentColor = '#22c55e';
-    currentLabel = confirmedName ? `${confirmedName} (${score.toFixed(2)})` : `Verifying... (${score.toFixed(2)})`;
   } else if (dec === 'UNKNOWN') {
     consecutiveMatches = 0;
     confirmedName = null;
@@ -313,6 +365,30 @@ thresholdSlider.addEventListener('change', async (e) => {
     }
   } catch (err) {
     showBanner('Failed to update threshold on server.', 'error');
+  }
+});
+
+livenessSlider.addEventListener('input', (e) => {
+  const val = parseFloat(e.target.value);
+  livenessSliderValueText.textContent = val.toFixed(3);
+});
+
+livenessSlider.addEventListener('change', async (e) => {
+  const val = parseFloat(e.target.value);
+  try {
+    const res = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ livenessThreshold: val })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.livenessThreshold !== undefined) {
+        updateLivenessThresholdDisplay(data.livenessThreshold);
+      }
+    }
+  } catch (err) {
+    showBanner('Failed to update liveness threshold on server.', 'error');
   }
 });
 

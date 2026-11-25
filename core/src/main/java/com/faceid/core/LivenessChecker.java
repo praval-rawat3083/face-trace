@@ -46,8 +46,18 @@ public class LivenessChecker implements AutoCloseable {
             boolean isLive,
             float realProbability,
             float threshold,
-            boolean enabled
-    ) {}
+            boolean enabled,
+            float z0,
+            float z1
+    ) {
+        public LivenessResult(boolean isLive, float realProbability, float threshold, boolean enabled) {
+            this(isLive, realProbability, threshold, enabled, 0.0f, 0.0f);
+        }
+
+        public float logitDiff() {
+            return z0 - z1;
+        }
+    }
 
     public LivenessChecker() {
         this(findDefaultModelPath(), DEFAULT_THRESHOLD);
@@ -217,10 +227,12 @@ public class LivenessChecker implements AutoCloseable {
                  OrtSession.Result result = session.run(Collections.singletonMap(inputName, inputTensor))) {
 
                 float[][] rawLogits = (float[][]) result.get(outputName).orElseThrow().getValue();
+                float z0 = rawLogits[0][0];
+                float z1 = rawLogits[0][1];
                 float[] probs = softmax(rawLogits[0]);
                 float realProb = probs[0]; // Output index 0 is Real
                 boolean isLive = realProb >= threshold;
-                return new LivenessResult(isLive, realProb, threshold, true);
+                return new LivenessResult(isLive, realProb, threshold, true, z0, z1);
             }
         } catch (OrtException e) {
             throw new RuntimeException("Liveness ONNX inference failed: " + e.getMessage(), e);

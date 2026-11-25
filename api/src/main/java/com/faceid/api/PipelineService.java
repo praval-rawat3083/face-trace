@@ -61,8 +61,9 @@ public class PipelineService {
     public HealthResponse getHealth() {
         int peopleCount = (store != null) ? store.getPeopleCount() : 0;
         float currentThreshold = (pipeline != null) ? pipeline.getThreshold() : Pipeline.DEFAULT_THRESHOLD;
+        float currentLivenessThreshold = getLivenessThreshold();
         String status = isReady() ? "UP" : "WARMING_UP";
-        return new HealthResponse(status, modelsLoaded, warmedUp, peopleCount, currentThreshold);
+        return new HealthResponse(status, modelsLoaded, warmedUp, peopleCount, currentThreshold, currentLivenessThreshold);
     }
 
     public float getThreshold() {
@@ -73,6 +74,21 @@ public class PipelineService {
         if (pipeline != null) {
             pipeline.setThreshold(threshold);
             log.info("Updated identification threshold to: {}", threshold);
+        }
+    }
+
+    public float getLivenessThreshold() {
+        if (pipeline != null && pipeline.getLivenessChecker() != null) {
+            return pipeline.getLivenessChecker().getDefaultThreshold();
+        }
+        return Float.parseFloat(System.getProperty("faceid.liveness.threshold", "0.5"));
+    }
+
+    public synchronized void setLivenessThreshold(float threshold) {
+        System.setProperty("faceid.liveness.threshold", String.valueOf(threshold));
+        if (pipeline != null && pipeline.getLivenessChecker() != null) {
+            pipeline.getLivenessChecker().setDefaultThreshold(threshold);
+            log.info("Updated liveness threshold to: {}", threshold);
         }
     }
 
@@ -101,6 +117,17 @@ public class PipelineService {
 
             try {
                 PipelineResult res = pipeline.identify(img);
+                boolean livenessEnabled = Boolean.parseBoolean(System.getProperty("faceid.liveness.enabled", "true"));
+                IdentifyResponse.LivenessInfo livenessInfo;
+                if (!livenessEnabled) {
+                    livenessInfo = new IdentifyResponse.LivenessInfo(false);
+                } else {
+                    float pReal = res.livenessScore();
+                    float livenessThresh = getLivenessThreshold();
+                    boolean passed = res.decision() != PipelineResult.Decision.SPOOF;
+                    livenessInfo = new IdentifyResponse.LivenessInfo(true, pReal, livenessThresh, passed);
+                }
+
                 IdentifyResponse response = new IdentifyResponse(
                         res.decision().name(),
                         res.decision() == PipelineResult.Decision.MATCH ? res.bestName() : null,
@@ -108,7 +135,7 @@ public class PipelineService {
                         res.threshold(),
                         res.box(),
                         res.timing(),
-                        new IdentifyResponse.LivenessInfo(false)
+                        livenessInfo
                 );
                 return Optional.of(response);
             } finally {

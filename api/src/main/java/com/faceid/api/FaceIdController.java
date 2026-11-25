@@ -106,10 +106,21 @@ public class FaceIdController {
 
     @PostMapping("/config")
     public ResponseEntity<?> setConfig(@RequestBody ConfigRequest config) {
-        if (config.threshold() < -1.0f || config.threshold() > 1.0f) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Threshold must be between -1.0 and 1.0"));
+        if (config.threshold() != null) {
+            if (config.threshold() < -1.0f || config.threshold() > 1.0f) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Threshold must be between -1.0 and 1.0"));
+            }
+            pipelineService.setThreshold(config.threshold());
         }
-        pipelineService.setThreshold(config.threshold());
-        return ResponseEntity.ok(Map.of("threshold", pipelineService.getThreshold()));
+        if (config.livenessThreshold() != null) {
+            if (config.livenessThreshold() < 0.0f || config.livenessThreshold() > 1.0f) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Liveness threshold must be between 0.0 and 1.0"));
+            }
+            pipelineService.setLivenessThreshold(config.livenessThreshold());
+        }
+        return ResponseEntity.ok(Map.of(
+                "threshold", pipelineService.getThreshold(),
+                "livenessThreshold", pipelineService.getLivenessThreshold()
+        ));
     }
 }

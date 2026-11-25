@@ -13,14 +13,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
  * Liveness and Anti-Spoofing Evaluation Harness.
  * Evaluates live images in data/liveness/live and spoof images in data/liveness/spoof.
- * Computes real probabilities, writes results/liveness_scores.csv,
- * and generates results/liveness_summary.txt reporting APCER, BPCER,
- * threshold sweep from 0.3 to 0.9, and NO_FACE tracking.
+ * Computes real probabilities, threshold-free ROC AUC, writes results/liveness_scores.csv,
+ * results/liveness_roc.csv, and generates results/liveness_summary.txt reporting APCER, BPCER,
+ * extended threshold sweep (up to 0.999), and subset analysis excluding LFW reference images.
  */
 public class LivenessEval {
 
@@ -44,8 +45,22 @@ public class LivenessEval {
             float threshold,
             int liveAccepted,
             int liveTotal,
-            int spoofRejected,
+            int liveDetected,
+            int liveNoFace,
             int spoofTotal,
+            int spoofDetected,
+            int spoofRejectedByModel,
+            int spoofBlockedNoFace,
+            int spoofTotalBlocked,
+            double apcerDetected,
+            double apcerTotal,
+            double bpcer
+    ) {}
+
+    public record RocPoint(
+            float threshold,
+            double fpr,
+            double tpr,
             double apcer,
             double bpcer
     ) {}
@@ -117,7 +132,6 @@ public class LivenessEval {
                         Optional<FaceDetection> det = detector.detect(img);
                         if (det.isEmpty()) {
                             noFaceFiles.add(file);
-                            // On spoof, if no face is detected, it is rejected by detection
                             samples.add(new EvalSample(file, "SPOOF", false, -1.0f, false, "NO_FACE"));
                         } else {
                             LivenessChecker.LivenessResult res = checker.check(img, det.get().box());
@@ -136,20 +150,62 @@ public class LivenessEval {
             writeScoresCsv(csvPath, samples);
             System.out.println("Wrote scores to: " + csvPath.toAbsolutePath());
 
-            // Compute Metrics & Threshold Sweep
-            float[] thresholds = new float[]{0.30f, 0.45f, 0.50f, 0.60f, 0.75f, 0.90f};
-            List<ThresholdMetrics> sweep = new ArrayList<>();
+            // 1. Extended Threshold Sweep: 0.30, 0.45, 0.50, 0.60, 0.75, 0.90, 0.95, 0.99, 0.995, 0.999
+            float[] thresholds = new float[]{0.30f, 0.45f, 0.50f, 0.60f, 0.75f, 0.90f, 0.95f, 0.99f, 0.995f, 0.999f};
+            List<ThresholdMetrics> sweepFull = new ArrayList<>();
             for (float t : thresholds) {
-                sweep.add(computeMetrics(samples, t));
+                sweepFull.add(computeMetrics(samples, t));
             }
 
-            // Write Summary
+            // 2. Threshold-free ROC AUC calculation (over spoof images where face was detected)
+            List<Float> liveDetectedScores = samples.stream()
+                    .filter(s -> "LIVE".equals(s.label()) && s.faceDetected())
+                    .map(EvalSample::realProb)
+                    .toList();
+
+            List<Float> spoofDetectedScores = samples.stream()
+                    .filter(s -> "SPOOF".equals(s.label()) && s.faceDetected())
+                    .map(EvalSample::realProb)
+                    .toList();
+
+            double rocAucFull = computeRocAuc(liveDetectedScores, spoofDetectedScores);
+
+            // Generate ROC Points and write results/liveness_roc.csv
+            List<RocPoint> rocPoints = computeRocPoints(liveDetectedScores, spoofDetectedScores);
+            Path rocPath = resultsDir.resolve("liveness_roc.csv");
+            writeRocCsv(rocPath, rocPoints);
+            System.out.println("Wrote ROC points to: " + rocPath.toAbsolutePath());
+
+            // 3. Subset analysis: Live images excluding bush_test.jpg and unenrolled_blair.jpg
+            List<EvalSample> samplesSubset = samples.stream()
+                    .filter(s -> {
+                        if ("LIVE".equals(s.label())) {
+                            String fn = s.path().getFileName().toString();
+                            return !fn.equalsIgnoreCase("bush_test.jpg") && !fn.equalsIgnoreCase("unenrolled_blair.jpg");
+                        }
+                        return true;
+                    })
+                    .toList();
+
+            List<ThresholdMetrics> sweepSubset = new ArrayList<>();
+            for (float t : thresholds) {
+                sweepSubset.add(computeMetrics(samplesSubset, t));
+            }
+
+            List<Float> liveSubsetScores = samplesSubset.stream()
+                    .filter(s -> "LIVE".equals(s.label()) && s.faceDetected())
+                    .map(EvalSample::realProb)
+                    .toList();
+
+            double rocAucSubset = computeRocAuc(liveSubsetScores, spoofDetectedScores);
+
+            // Write Summary Text
             Path summaryPath = resultsDir.resolve("liveness_summary.txt");
-            writeSummaryText(summaryPath, samples, sweep, noFaceFiles);
+            writeSummaryText(summaryPath, samples, sweepFull, rocAucFull, sweepSubset, rocAucSubset, noFaceFiles);
             System.out.println("Wrote summary to: " + summaryPath.toAbsolutePath());
 
             // Print summary to console
-            printSummaryToConsole(samples, sweep, noFaceFiles);
+            printSummaryToConsole(samples, sweepFull, rocAucFull, sweepSubset, rocAucSubset, noFaceFiles);
 
         } catch (Exception e) {
             e.printStackTrace();
@@ -174,38 +230,108 @@ public class LivenessEval {
         return files;
     }
 
+    public static double computeRocAuc(List<Float> liveScores, List<Float> spoofScores) {
+        if (liveScores.isEmpty() || spoofScores.isEmpty()) {
+            return 0.0;
+        }
+        double sum = 0.0;
+        for (float l : liveScores) {
+            for (float s : spoofScores) {
+                if (l > s) {
+                    sum += 1.0;
+                } else if (Math.abs(l - s) < 1e-6f) {
+                    sum += 0.5;
+                }
+            }
+        }
+        return sum / (liveScores.size() * spoofScores.size());
+    }
+
+    private static List<RocPoint> computeRocPoints(List<Float> liveScores, List<Float> spoofScores) {
+        SortedSet<Float> uniqueScores = new TreeSet<>(Comparator.reverseOrder());
+        uniqueScores.add(0.0f);
+        uniqueScores.add(1.0f);
+        uniqueScores.addAll(liveScores);
+        uniqueScores.addAll(spoofScores);
+
+        List<RocPoint> points = new ArrayList<>();
+        int totalLive = liveScores.size();
+        int totalSpoof = spoofScores.size();
+
+        for (float t : uniqueScores) {
+            long liveAbove = liveScores.stream().filter(s -> s >= t).count();
+            long spoofAbove = spoofScores.stream().filter(s -> s >= t).count();
+
+            double tpr = totalLive > 0 ? (double) liveAbove / totalLive : 0.0;
+            double fpr = totalSpoof > 0 ? (double) spoofAbove / totalSpoof : 0.0;
+            double apcer = fpr;
+            double bpcer = 1.0 - tpr;
+
+            points.add(new RocPoint(t, fpr, tpr, apcer, bpcer));
+        }
+        return points;
+    }
+
     private static ThresholdMetrics computeMetrics(List<EvalSample> samples, float threshold) {
         int liveTotal = 0;
+        int liveDetected = 0;
         int liveAccepted = 0;
+
         int spoofTotal = 0;
-        int spoofRejected = 0;
+        int spoofDetected = 0;
+        int spoofRejectedByModel = 0;
+        int spoofBlockedNoFace = 0;
 
         for (EvalSample s : samples) {
             if ("LIVE".equals(s.label())) {
                 liveTotal++;
-                // If face detected and realProb >= threshold
-                if (s.faceDetected() && s.realProb() >= threshold) {
-                    liveAccepted++;
+                if (s.faceDetected()) {
+                    liveDetected++;
+                    if (s.realProb() >= threshold) {
+                        liveAccepted++;
+                    }
                 }
             } else if ("SPOOF".equals(s.label())) {
                 spoofTotal++;
-                // If face NOT detected or realProb < threshold, it is rejected (safe)
-                // If face detected and realProb >= threshold, it's falsely accepted as live
-                if (!s.faceDetected() || s.realProb() < threshold) {
-                    spoofRejected++;
+                if (!s.faceDetected()) {
+                    spoofBlockedNoFace++;
+                } else {
+                    spoofDetected++;
+                    if (s.realProb() < threshold) {
+                        spoofRejectedByModel++;
+                    }
                 }
             }
         }
 
-        // APCER: Attack Presentation Classification Error Rate = False Accept on Spoof = (spoof falsely accepted as live) / spoofTotal
-        int spoofAcceptedAsLive = spoofTotal - spoofRejected;
-        double apcer = spoofTotal > 0 ? (double) spoofAcceptedAsLive / spoofTotal : 0.0;
+        int liveNoFace = liveTotal - liveDetected;
+        int spoofTotalBlocked = spoofRejectedByModel + spoofBlockedNoFace;
+        int spoofAcceptedAsLive = spoofDetected - spoofRejectedByModel;
 
-        // BPCER: Bona Fide Presentation Classification Error Rate = False Reject on Live = (live rejected) / liveTotal
+        // APCER computed over spoof images where a face was detected
+        double apcerDetected = spoofDetected > 0 ? (double) spoofAcceptedAsLive / spoofDetected : 0.0;
+        // Overall APCER (treating no-face as blocked/rejected)
+        double apcerTotal = spoofTotal > 0 ? (double) spoofAcceptedAsLive / spoofTotal : 0.0;
+
+        // BPCER: Bona Fide error (live rejected or no face)
         int liveRejected = liveTotal - liveAccepted;
         double bpcer = liveTotal > 0 ? (double) liveRejected / liveTotal : 0.0;
 
-        return new ThresholdMetrics(threshold, liveAccepted, liveTotal, spoofRejected, spoofTotal, apcer, bpcer);
+        return new ThresholdMetrics(
+                threshold,
+                liveAccepted,
+                liveTotal,
+                liveDetected,
+                liveNoFace,
+                spoofTotal,
+                spoofDetected,
+                spoofRejectedByModel,
+                spoofBlockedNoFace,
+                spoofTotalBlocked,
+                apcerDetected,
+                apcerTotal,
+                bpcer
+        );
     }
 
     private static void writeScoresCsv(Path path, List<EvalSample> samples) throws IOException {
@@ -221,21 +347,52 @@ public class LivenessEval {
         }
     }
 
-    private static void writeSummaryText(Path path, List<EvalSample> samples, List<ThresholdMetrics> sweep, List<Path> noFaceFiles) throws IOException {
+    private static void writeRocCsv(Path path, List<RocPoint> points) throws IOException {
         try (BufferedWriter writer = Files.newBufferedWriter(path)) {
-            ThresholdMetrics def = sweep.stream().filter(m -> Math.abs(m.threshold() - 0.50f) < 1e-4).findFirst().orElse(sweep.get(0));
+            writer.write("threshold,fpr,tpr,apcer,bpcer\n");
+            for (RocPoint p : points) {
+                writer.write(String.format(Locale.US, "%.6f,%.6f,%.6f,%.6f,%.6f\n",
+                        p.threshold(), p.fpr(), p.tpr(), p.apcer(), p.bpcer()));
+            }
+        }
+    }
+
+    private static void writeSummaryText(
+            Path path,
+            List<EvalSample> samples,
+            List<ThresholdMetrics> sweepFull,
+            double rocAucFull,
+            List<ThresholdMetrics> sweepSubset,
+            double rocAucSubset,
+            List<Path> noFaceFiles
+    ) throws IOException {
+        try (BufferedWriter writer = Files.newBufferedWriter(path)) {
+            ThresholdMetrics def = sweepFull.stream().filter(m -> Math.abs(m.threshold() - 0.50f) < 1e-4).findFirst().orElse(sweepFull.get(0));
 
             writer.write("======================================================================\n");
             writer.write("           Liveness & Anti-Spoofing Evaluation Summary               \n");
             writer.write("======================================================================\n\n");
 
-            writer.write(String.format(Locale.US, "Default Decision Threshold: %.2f\n", def.threshold()));
-            writer.write(String.format(Locale.US, "Live Accepted:             %d / %d (%.2f%%)\n",
+            writer.write("NOTE: No threshold was tuned on this set; all reported thresholds are fixed reference sweeps.\n\n");
+
+            writer.write(String.format(Locale.US, "Default Decision Threshold:               %.2f\n", def.threshold()));
+            writer.write(String.format(Locale.US, "Live Accepted:                           %d / %d (%.2f%%)\n",
                     def.liveAccepted(), def.liveTotal(), (100.0 * def.liveAccepted() / Math.max(1, def.liveTotal()))));
-            writer.write(String.format(Locale.US, "Spoof Rejected:            %d / %d (%.2f%%)\n",
-                    def.spoofRejected(), def.spoofTotal(), (100.0 * def.spoofRejected() / Math.max(1, def.spoofTotal()))));
-            writer.write(String.format(Locale.US, "APCER (Attack Error Rate): %.4f (%.2f%%)\n", def.apcer(), def.apcer() * 100.0));
-            writer.write(String.format(Locale.US, "BPCER (Bona Fide Error):   %.4f (%.2f%%)\n\n", def.bpcer(), def.bpcer() * 100.0));
+            writer.write(String.format(Locale.US, "Spoof Total:                             %d\n", def.spoofTotal()));
+            writer.write(String.format(Locale.US, "  - Spoof rejected by the liveness model: %d / %d (%.2f%% of detected)\n",
+                    def.spoofRejectedByModel(), def.spoofDetected(), (100.0 * def.spoofRejectedByModel() / Math.max(1, def.spoofDetected()))));
+            writer.write(String.format(Locale.US, "  - Spoof blocked only because no face was detected: %d / %d\n",
+                    def.spoofBlockedNoFace(), def.spoofTotal()));
+            writer.write(String.format(Locale.US, "  - Spoof total blocked (model + no face): %d / %d (%.2f%%)\n",
+                    def.spoofTotalBlocked(), def.spoofTotal(), (100.0 * def.spoofTotalBlocked() / Math.max(1, def.spoofTotal()))));
+            writer.write(String.format(Locale.US, "APCER (over detected faces):             %.4f (%.2f%%)\n",
+                    def.apcerDetected(), def.apcerDetected() * 100.0));
+            writer.write(String.format(Locale.US, "APCER (over all spoof attempts):         %.4f (%.2f%%)\n",
+                    def.apcerTotal(), def.apcerTotal() * 100.0));
+            writer.write(String.format(Locale.US, "BPCER (Bona Fide Error):                 %.4f (%.2f%%)\n",
+                    def.bpcer(), def.bpcer() * 100.0));
+            writer.write(String.format(Locale.US, "Threshold-free ROC AUC (Live vs Spoof):   %.4f (over detected spoofs)\n\n",
+                    rocAucFull));
 
             writer.write("No-Face Detected Count: " + noFaceFiles.size() + "\n");
             if (noFaceFiles.isEmpty()) {
@@ -247,44 +404,98 @@ public class LivenessEval {
                 writer.write("\n");
             }
 
-            writer.write("----------------------------------------------------------------------\n");
-            writer.write("                   Threshold Sweep (5+ Points)                        \n");
-            writer.write("----------------------------------------------------------------------\n");
-            writer.write(String.format("%-10s | %-15s | %-16s | %-10s | %-10s\n",
-                    "Threshold", "Live Accepted", "Spoof Rejected", "APCER", "BPCER"));
-            writer.write("----------------------------------------------------------------------\n");
-            for (ThresholdMetrics m : sweep) {
-                writer.write(String.format(Locale.US, "%-10.2f | %5d / %-7d | %5d / %-8d | %8.4f | %8.4f\n",
-                        m.threshold(), m.liveAccepted(), m.liveTotal(), m.spoofRejected(), m.spoofTotal(), m.apcer(), m.bpcer()));
+            writer.write("------------------------------------------------------------------------------------------------------------------------\n");
+            writer.write("                       Extended Threshold Sweep (All Live Images, N = 9)                                        \n");
+            writer.write("------------------------------------------------------------------------------------------------------------------------\n");
+            writer.write(String.format("%-10s | %-13s | %-20s | %-18s | %-16s | %-16s | %-10s\n",
+                    "Threshold", "Live Accepted", "Spoof Model Rejected", "Spoof No Face Blk", "APCER (detected)", "APCER (all)", "BPCER"));
+            writer.write("------------------------------------------------------------------------------------------------------------------------\n");
+            for (ThresholdMetrics m : sweepFull) {
+                writer.write(String.format(Locale.US, "%-10.3f | %4d / %-6d | %4d / %-13d | %4d / %-11d | %16.4f | %16.4f | %10.4f\n",
+                        m.threshold(), m.liveAccepted(), m.liveTotal(),
+                        m.spoofRejectedByModel(), m.spoofDetected(),
+                        m.spoofBlockedNoFace(), m.spoofTotal(),
+                        m.apcerDetected(), m.apcerTotal(), m.bpcer()));
             }
-            writer.write("----------------------------------------------------------------------\n");
+            writer.write("------------------------------------------------------------------------------------------------------------------------\n\n");
+
+            writer.write("========================================================================================================================\n");
+            writer.write("          Subset Live Analysis (Excluding bush_test.jpg and unenrolled_blair.jpg, N = 7)                                \n");
+            writer.write("========================================================================================================================\n");
+            writer.write(String.format(Locale.US, "Threshold-free ROC AUC (Subset Live vs Spoof): %.4f (over detected spoofs)\n\n", rocAucSubset));
+            writer.write(String.format("%-10s | %-13s | %-20s | %-18s | %-16s | %-16s | %-10s\n",
+                    "Threshold", "Live Accepted", "Spoof Model Rejected", "Spoof No Face Blk", "APCER (detected)", "APCER (all)", "BPCER"));
+            writer.write("------------------------------------------------------------------------------------------------------------------------\n");
+            for (ThresholdMetrics m : sweepSubset) {
+                writer.write(String.format(Locale.US, "%-10.3f | %4d / %-6d | %4d / %-13d | %4d / %-11d | %16.4f | %16.4f | %10.4f\n",
+                        m.threshold(), m.liveAccepted(), m.liveTotal(),
+                        m.spoofRejectedByModel(), m.spoofDetected(),
+                        m.spoofBlockedNoFace(), m.spoofTotal(),
+                        m.apcerDetected(), m.apcerTotal(), m.bpcer()));
+            }
+            writer.write("------------------------------------------------------------------------------------------------------------------------\n");
         }
     }
 
-    private static void printSummaryToConsole(List<EvalSample> samples, List<ThresholdMetrics> sweep, List<Path> noFaceFiles) {
-        ThresholdMetrics def = sweep.stream().filter(m -> Math.abs(m.threshold() - 0.50f) < 1e-4).findFirst().orElse(sweep.get(0));
+    private static void printSummaryToConsole(
+            List<EvalSample> samples,
+            List<ThresholdMetrics> sweepFull,
+            double rocAucFull,
+            List<ThresholdMetrics> sweepSubset,
+            double rocAucSubset,
+            List<Path> noFaceFiles
+    ) {
+        ThresholdMetrics def = sweepFull.stream().filter(m -> Math.abs(m.threshold() - 0.50f) < 1e-4).findFirst().orElse(sweepFull.get(0));
 
         System.out.println("\n--------------------------------------------------");
         System.out.println("Liveness Evaluation Results (Threshold = " + def.threshold() + "):");
-        System.out.printf(Locale.US, "  Live Accepted:  %d / %d (%.1f%%)\n",
+        System.out.println("NOTE: No threshold was tuned on this set; all reported thresholds are fixed reference sweeps.");
+        System.out.printf(Locale.US, "  Live Accepted:                                  %d / %d (%.1f%%)\n",
                 def.liveAccepted(), def.liveTotal(), 100.0 * def.liveAccepted() / Math.max(1, def.liveTotal()));
-        System.out.printf(Locale.US, "  Spoof Rejected: %d / %d (%.1f%%)\n",
-                def.spoofRejected(), def.spoofTotal(), 100.0 * def.spoofRejected() / Math.max(1, def.spoofTotal()));
-        System.out.printf(Locale.US, "  APCER:          %.4f (%.2f%%)\n", def.apcer(), def.apcer() * 100.0);
-        System.out.printf(Locale.US, "  BPCER:          %.4f (%.2f%%)\n", def.bpcer(), def.bpcer() * 100.0);
-        System.out.println("  No Face Count:  " + noFaceFiles.size());
+        System.out.printf(Locale.US, "  Spoof Total:                                    %d\n", def.spoofTotal());
+        System.out.printf(Locale.US, "    - Spoof rejected by the liveness model:        %d / %d (%.1f%% of detected)\n",
+                def.spoofRejectedByModel(), def.spoofDetected(), 100.0 * def.spoofRejectedByModel() / Math.max(1, def.spoofDetected()));
+        System.out.printf(Locale.US, "    - Spoof blocked only because no face detected: %d / %d\n",
+                def.spoofBlockedNoFace(), def.spoofTotal());
+        System.out.printf(Locale.US, "    - Spoof total blocked (model + no face):       %d / %d (%.1f%%)\n",
+                def.spoofTotalBlocked(), def.spoofTotal(), 100.0 * def.spoofTotalBlocked() / Math.max(1, def.spoofTotal()));
+        System.out.printf(Locale.US, "  APCER (over detected spoof faces):              %.4f (%.2f%%)\n",
+                def.apcerDetected(), def.apcerDetected() * 100.0);
+        System.out.printf(Locale.US, "  APCER (over all spoof attempts):                %.4f (%.2f%%)\n",
+                def.apcerTotal(), def.apcerTotal() * 100.0);
+        System.out.printf(Locale.US, "  BPCER:                                          %.4f (%.2f%%)\n",
+                def.bpcer(), def.bpcer() * 100.0);
+        System.out.printf(Locale.US, "  ROC AUC (Live vs Spoof, over detected spoofs):  %.4f\n", rocAucFull);
+        System.out.println("  No Face Count:                                  " + noFaceFiles.size());
         for (Path p : noFaceFiles) {
             System.out.println("    - " + p.getFileName().toString());
         }
 
-        System.out.println("\nThreshold Sweep:");
-        System.out.printf("%-10s | %-15s | %-16s | %-10s | %-10s\n",
-                "Threshold", "Live Accepted", "Spoof Rejected", "APCER", "BPCER");
-        System.out.println("----------------------------------------------------------------------");
-        for (ThresholdMetrics m : sweep) {
-            System.out.printf(Locale.US, "%-10.2f | %5d / %-7d | %5d / %-8d | %8.4f | %8.4f\n",
-                    m.threshold(), m.liveAccepted(), m.liveTotal(), m.spoofRejected(), m.spoofTotal(), m.apcer(), m.bpcer());
+        System.out.println("\nExtended Threshold Sweep (All Live Images, N = 9):");
+        System.out.printf("%-10s | %-13s | %-20s | %-18s | %-16s | %-16s | %-10s\n",
+                "Threshold", "Live Accepted", "Spoof Model Rejected", "Spoof No Face Blk", "APCER (detected)", "APCER (all)", "BPCER");
+        System.out.println("------------------------------------------------------------------------------------------------------------------------");
+        for (ThresholdMetrics m : sweepFull) {
+            System.out.printf(Locale.US, "%-10.3f | %4d / %-6d | %4d / %-13d | %4d / %-11d | %16.4f | %16.4f | %10.4f\n",
+                    m.threshold(), m.liveAccepted(), m.liveTotal(),
+                    m.spoofRejectedByModel(), m.spoofDetected(),
+                    m.spoofBlockedNoFace(), m.spoofTotal(),
+                    m.apcerDetected(), m.apcerTotal(), m.bpcer());
         }
-        System.out.println("----------------------------------------------------------------------\n");
+        System.out.println("------------------------------------------------------------------------------------------------------------------------\n");
+
+        System.out.println("Subset Live Analysis (Excluding bush_test.jpg and unenrolled_blair.jpg, N = 7):");
+        System.out.printf(Locale.US, "  ROC AUC (Subset Live vs Spoof, over detected spoofs): %.4f\n", rocAucSubset);
+        System.out.printf("%-10s | %-13s | %-20s | %-18s | %-16s | %-16s | %-10s\n",
+                "Threshold", "Live Accepted", "Spoof Model Rejected", "Spoof No Face Blk", "APCER (detected)", "APCER (all)", "BPCER");
+        System.out.println("------------------------------------------------------------------------------------------------------------------------");
+        for (ThresholdMetrics m : sweepSubset) {
+            System.out.printf(Locale.US, "%-10.3f | %4d / %-6d | %4d / %-13d | %4d / %-11d | %16.4f | %16.4f | %10.4f\n",
+                    m.threshold(), m.liveAccepted(), m.liveTotal(),
+                    m.spoofRejectedByModel(), m.spoofDetected(),
+                    m.spoofBlockedNoFace(), m.spoofTotal(),
+                    m.apcerDetected(), m.apcerTotal(), m.bpcer());
+        }
+        System.out.println("------------------------------------------------------------------------------------------------------------------------\n");
     }
 }

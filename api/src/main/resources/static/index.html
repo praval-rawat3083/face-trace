@@ -68,6 +68,7 @@
           <div class="latency-grid">
             <div class="latency-item"><span class="k">Detect</span><span class="v" id="latDetect">0.0</span></div>
             <div class="latency-item"><span class="k">Align</span><span class="v" id="latAlign">0.0</span></div>
+            <div class="latency-item"><span class="k">Liveness</span><span class="v" id="latLiveness">0.0</span></div>
             <div class="latency-item"><span class="k">Embed</span><span class="v" id="latEmbed">0.0</span></div>
             <div class="latency-item"><span class="k">Match</span><span class="v" id="latMatch">0.0</span></div>
             <div class="latency-item total"><span class="k">Total</span><span class="v" id="latTotal">0.0</span></div>
@@ -79,6 +80,12 @@
           <div class="slider-row">
             <input type="range" id="thresholdSlider" min="0.00" max="1.00" step="0.01" value="0.15">
             <span id="sliderValueText" class="slider-val">0.15</span>
+          </div>
+
+          <h3 style="margin-top: 14px;">Liveness Threshold</h3>
+          <div class="slider-row">
+            <input type="range" id="livenessSlider" min="0.30" max="0.999" step="0.005" value="0.500">
+            <span id="livenessSliderValueText" class="slider-val">0.500</span>
           </div>
         </div>
       </div>

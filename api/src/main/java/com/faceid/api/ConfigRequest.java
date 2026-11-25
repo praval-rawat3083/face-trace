@@ -1,5 +1,6 @@
 package com.faceid.api;
 
 public record ConfigRequest(
-        float threshold
+        Float threshold,
+        Float livenessThreshold
 ) {}

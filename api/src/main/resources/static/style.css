@@ -144,9 +144,30 @@ canvas#overlayCanvas {
   left: 10px;
   background: rgba(15, 23, 42, 0.85);
   border: 1px solid var(--surface-alt);
-  padding: 4px 8px;
+  padding: 4px 10px;
   border-radius: 4px;
   font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: all 0.2s ease;
+  z-index: 10;
+}
+
+.liveness-badge.live {
+  background: rgba(34, 197, 94, 0.2);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.liveness-badge.spoof {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.liveness-badge.not-checked {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: var(--surface-alt);
   color: var(--text-muted);
 }
 
@@ -256,6 +277,7 @@ canvas#overlayCanvas {
 
 .decision-label.MATCH { color: var(--success); }
 .decision-label.UNKNOWN { color: var(--danger); }
+.decision-label.SPOOF { color: var(--danger); }
 .decision-label.NO_FACE { color: var(--text-muted); }
 
 .person-name {
@@ -301,7 +323,7 @@ canvas#overlayCanvas {
 
 .latency-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 6px;
   text-align: center;
 }
