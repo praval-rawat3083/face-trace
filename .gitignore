@@ -2,11 +2,13 @@
 target/
 **/target/
 
-# Models, data, and benchmark results
+# Models, data, database, and benchmark results
 models/
 data/
 results/
 out/
+*.mv.db
+*.trace.db
 
 # IDE and editor files
 .idea/

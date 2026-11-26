@@ -21,10 +21,6 @@
             <groupId>com.faceid</groupId>
             <artifactId>core</artifactId>
         </dependency>
-        <dependency>
-            <groupId>com.faceid</groupId>
-            <artifactId>storage</artifactId>
-        </dependency>
 
         <!-- JUnit 5 for tests -->
         <dependency>

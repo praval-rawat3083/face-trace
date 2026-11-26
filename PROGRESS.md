@@ -824,6 +824,76 @@ Req#  | Decision | Name       | Score    | RTT (ms)   | Liveness                
   - At the default threshold 0.50, APCER is 1.0000 on detected faces (0.7778 over all spoof attempts) and BPCER is 0.0000. Operating at higher thresholds (e.g. 0.995–0.999) reduces APCER down to 0.4444–0.3889 while maintaining low BPCER (0.0000 on high-quality bonafide subset).
 - **Next step:** Project milestones complete.
 
+### Step 13: Project Documentation, Startup Script, Cleanup, and Security Audit (2026-11-26 09:45)
+- **Status:** done
+- **What was built:**
+  - Authored comprehensive `README.md` covering: project overview; requirements (JDK 21+, Maven 3.8+); ONNX model specifications and origins (`face_detection_yunet_2023mar.onnx` from OpenCV Zoo, `w600k_mbf.onnx` from InsightFace `buffalo_sc` with non-commercial research notice, `best_model.onnx` from `face-antispoof-onnx`); structured data layout (`data/lfw`, `data/enroll`, `data/test`, `data/liveness/live`, `data/liveness/spoof`); AES-256-GCM `TEMPLATE_KEY` generation via PowerShell `setx`; build instructions; server startup and web interface usage; exact commands and artifact paths for all benchmarks (`LfwEval`, `LatencyEval`, `LivenessEval`); test execution guide; troubleshooting matrix for common errors (missing models, missing key, webcam permission, port collision, HTTP 429 backpressure); and an honest Limitations section detailing liveness model behavior at default threshold.
+  - Implemented `scripts/start-server.ps1` helper script: retrieves `TEMPLATE_KEY` from the Windows User environment if unset in the process; validates presence of all 3 required ONNX models in `models/` (reporting specific missing files); verifies jar build status; and launches the Spring Boot application.
+  - Cleaned up unused dependency on `storage` in `eval/pom.xml` and removed stray untracked temporary files.
+  - Performed security and repository audit: searched full git history and confirmed zero keys, secrets, database files, or personal photos are tracked; updated `.gitignore` to explicitly cover `models/`, `data/`, `results/`, `out/`, `*.mv.db`, `*.trace.db`, and `target/`.
+  - Validated fresh clone build in a temporary directory via `git clone . <temp>` and `mvn -q -DskipTests package` (completed with exit code 0).
+  - Executed full test suite (`mvn test`), verifying 28/28 tests pass across `core`, `storage`, `api`, and `eval`.
+- **Files created or changed:**
+  - `README.md`: Complete user and developer documentation.
+  - `scripts/start-server.ps1`: Automated PowerShell launcher script.
+  - `eval/pom.xml`: Removed unused `com.faceid:storage` dependency.
+  - `.gitignore`: Added explicit exclusion rules for `*.mv.db` and `*.trace.db`.
+  - `PROGRESS.md`: Recorded Step 13.
+- **How to run it:**
+  - Run server: `.\scripts\start-server.ps1`
+  - Run tests: `mvn test`
+- **Result observed:**
+  - Fresh clone build:
+```
+Cloning into temporary directory: C:\Users\prati\AppData\Local\Temp\faceid-test-71b6fd1289b340ef9e9971b64bea4d68
+Cloning into 'C:\Users\prati\AppData\Local\Temp\faceid-test-71b6fd1289b340ef9e9971b64bea4d68'...
+done.
+Running: mvn -q -DskipTests package
+Build finished with exit code: 0
+Cleaning up temporary directory...
+```
+  - `mvn test` results:
+```
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.faceid.core.FacePipelineTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.049 s -- in com.faceid.core.FacePipelineTest
+[INFO] Running com.faceid.core.LivenessCheckerTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.151 s -- in com.faceid.core.LivenessCheckerTest
+[INFO] Running com.faceid.core.TemplateCryptoTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.170 s -- in com.faceid.core.TemplateCryptoTest
+[INFO] Running com.faceid.storage.FaceStoreTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.471 s -- in com.faceid.storage.FaceStoreTest
+[INFO] Running com.faceid.api.IdentifyResponseJsonTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.572 s -- in com.faceid.api.IdentifyResponseJsonTest
+[INFO] Running com.faceid.eval.LatencyEvalTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.203 s -- in com.faceid.eval.LatencyEvalTest
+[INFO] Running com.faceid.eval.LfwEvalTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.231 s -- in com.faceid.eval.LfwEvalTest
+[INFO] Running com.faceid.eval.LivenessEvalTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.846 s -- in com.faceid.eval.LivenessEvalTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 28, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for face-identification-system 1.0.0-SNAPSHOT:
+[INFO] 
+[INFO] face-identification-system ......................... SUCCESS [  0.007 s]
+[INFO] core ............................................... SUCCESS [  9.183 s]
+[INFO] storage ............................................ SUCCESS [  3.292 s]
+[INFO] api ................................................ SUCCESS [  2.547 s]
+[INFO] eval ............................................... SUCCESS [  2.698 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+```
+- **Known issues / shortcuts taken:** None.
+- **Decisions made that affect the paper:** Documentation, deployment scripts, and repository sanitization finalized.
+- **Next step:** System is fully completed.
+
+
 
 
 
