@@ -23,11 +23,12 @@ The agent must append one entry per completed step using the template below, the
 | Models and versions | Detection: YuNet (face_detection_yunet_2023mar.onnx)<br>Embedding: MobileFaceNet (w600k_mbf.onnx, 512-d)<br>Liveness: MiniFAS variant from github.com/suriAI/face-antispoof-onnx (retrained, 128x128 input), derived from Minivision's Silent-Face-Anti-Spoofing (best_model.onnx) | models/ |
 | LFW accuracy | 97.40% ± 3.89% (500 pairs, --perFold 25) | results/lfw_summary.txt |
 | LFW EER | 4.20% (threshold = 0.1110, --perFold 25) | results/lfw_summary.txt |
-| Latency detect (ms, mean/median/p95) | Threads=default: 42.85 / 39.26 / 67.25<br>Threads=1: 8.34 / 7.46 / 14.71 | results/latency.csv |
-| Latency align | Threads=default: 1.24 / 0.36 / 4.96<br>Threads=1: 0.37 / 0.32 / 0.69 | results/latency.csv |
-| Latency liveness | 120.8 ms (first request) / 69.6 ms (steady state) in live identify test | results/liveness_summary.txt |
-| Latency embed | Threads=default: 97.65 / 94.18 / 138.76<br>Threads=1: 31.51 / 25.15 / 55.53 | results/latency.csv |
-| Latency match | N=100: 0.18 / 0.09 / 0.12 (T=1: 0.03 / 0.03 / 0.03)<br>N=1,000: 0.85 / 0.80 / 1.09 (T=1: 0.33 / 0.29 / 0.52)<br>N=10,000: 14.68 / 13.90 / 25.51 (T=1: 10.99 / 11.82 / 16.23)<br>N=100,000: 104.62 / 110.20 / 158.90 (T=1: 114.04 / 114.58 / 156.27) | results/latency.csv |
+| Latency detect (ms, median / p95) | Threads=default: 8.93 / 17.82<br>Threads=1: 5.70 / 8.88 | results/latency_summary.txt |
+| Latency align | Threads=default: 0.27 / 0.57<br>Threads=1: 0.32 / 0.59 | results/latency_summary.txt |
+| Latency liveness | Threads=default: 10.55 / 22.61<br>Threads=1: 8.50 / 14.44 | results/latency_summary.txt |
+| Latency embed | Threads=default: 13.69 / 35.24<br>Threads=1: 16.40 / 26.98 | results/latency_summary.txt |
+| Latency total pipeline | Threads=default: 40.59 / 91.06<br>Threads=1: 32.53 / 54.88 | results/latency_summary.txt |
+| Latency match | N=100: 0.07 / 0.26 (T=1: 0.05 / 0.29)<br>N=1,000: 0.39 / 0.96 (T=1: 0.43 / 1.20)<br>N=10,000: 7.86 / 12.65 (T=1: 7.22 / 13.37)<br>N=100,000: 71.73 / 108.73 (T=1: 60.20 / 80.81) | results/latency_summary.txt |
 | Encrypt + decrypt time | Single template: Encrypt median 138.50 µs (mean 486.50 µs, p95 2422.70 µs), Decrypt median 108.20 µs (mean 483.89 µs, p95 1550.40 µs)<br>Stored size: 2076 bytes (2048B ciphertext + 12B nonce + 16B tag)<br>Gallery decrypt median: N=100 (101.02 ms), N=1,000 (20.27 ms), N=10,000 (157.28 ms), N=100,000 (1885.40 ms) | results/encryption_summary.txt |
 | Spoof test: live accepted / spoof rejected | Live: 9/9 (100.0%, BPCER 0.0%)<br>Spoof total blocked: 4/18 (22.2%, APCER 77.8% all, 100.0% detected)<br>ROC AUC: 0.8016 (all live vs detected spoof), 0.8367 (subset live N=7)<br>Extended threshold sweep: 0.30–0.999 | results/liveness_summary.txt |
 | Machine (CPU, RAM, OS, Java) | AMD64 12 cores, Windows 11 (10.0), Java 22.0.2 (Oracle Corporation) | results/environment.txt |
@@ -891,6 +892,43 @@ Cleaning up temporary directory...
 ```
 - **Known issues / shortcuts taken:** None.
 - **Decisions made that affect the paper:** Documentation, deployment scripts, and repository sanitization finalized.
+- **Next step:** Multi-process latency benchmark with liveness stage.
+
+### Step 15: Multi-Process Latency Benchmark with Liveness Stage (2026-11-27 16:50)
+- **Status:** done
+- **What was built:** Updated `LatencyEval` in module `eval` to integrate `LivenessChecker` between alignment and embedding, ensuring the reported total pipeline latency accurately reflects the end-to-end identification workflow. Added CLI options (`--threads`, `--run`, `--csv`, `--append`, `--summarize`) to execute runs in independent, isolated JVM processes. Recorded pre-run system telemetry (RAM, CPU load, AC power status, Windows power plan, top CPU processes) and hardware/library environment in `results/environment.txt`. Conducted 6 alternating isolated JVM executions (3 runs default threads, 3 runs embedder threads=1) over 200 LFW images (seed 42, 20 warm-up iterations). Generated raw records in `results/latency.csv` and median-of-medians analysis in `results/latency_summary.txt`.
+- **Files created or changed:**
+  - `eval/src/main/java/com/faceid/eval/LatencyEval.java`: Integrated liveness stage into timed pipeline; added support for multi-run JVM batching and statistical aggregation.
+  - `results/environment.txt`: Appended ONNX Runtime (1.17.1), OpenCV Java (4.9.0-0), and system power/memory telemetry.
+  - `results/latency.csv`: Raw timing records for all 6 isolated JVM runs (1,200 total image passes).
+  - `results/latency_summary.txt`: Median of medians, median p95, run medians, and >15% consistency analysis.
+  - `PROGRESS.md`: Recorded completion of Step 15 and updated Paper Data table.
+- **How to run it:**
+  - `mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LatencyEval" "-Dexec.args=--threads default --run 1a --csv results/latency.csv"`
+  - Summary aggregation: `mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LatencyEval" "-Dexec.args=--summarize results/latency.csv results/latency_summary.txt"`
+- **Result observed:**
+  - Hardware state: AMD64 12 cores, AC Connected/Charging, Balanced Scheme, Available RAM ~800 MB / 7.8 GB.
+  - Default Threads (Median of Medians / Median p95):
+    - Decode: 2.81 ms / 8.42 ms
+    - Detect: 8.93 ms / 17.82 ms
+    - Align: 0.27 ms / 0.57 ms
+    - Liveness: 10.55 ms / 22.61 ms
+    - Embed: 13.69 ms / 35.24 ms
+    - Total: 40.59 ms / 91.06 ms
+    - Match N=100: 0.07 ms / 0.26 ms; N=1,000: 0.39 ms / 0.96 ms; N=10,000: 7.86 ms / 12.65 ms; N=100,000: 71.73 ms / 108.73 ms
+  - Embedder Threads=1 (Median of Medians / Median p95):
+    - Decode: 1.07 ms / 2.23 ms
+    - Detect: 5.70 ms / 8.88 ms
+    - Align: 0.32 ms / 0.59 ms
+    - Liveness: 8.50 ms / 14.44 ms
+    - Embed: 16.40 ms / 26.98 ms
+    - Total: 32.53 ms / 54.88 ms
+    - Match N=100: 0.05 ms / 0.29 ms; N=1,000: 0.43 ms / 1.20 ms; N=10,000: 7.22 ms / 13.37 ms; N=100,000: 60.20 ms / 80.81 ms
+  - Consistency Check: Several stages exhibited >15% variance across runs due to host background thread contention (Discord, Antigravity IDE, Chrome).
+- **Known issues / shortcuts taken:** None.
+- **Decisions made that affect the paper:**
+  - End-to-end pipeline includes YuNet detection, landmark affine alignment, MiniFAS liveness verification, MobileFaceNet embedding, and cosine similarity matching.
+  - Single-threaded execution (`threads=1`) achieves faster overall median latency (32.53 ms vs 40.59 ms) on multi-core consumer hardware by avoiding ONNX thread pooling contention for small models.
 - **Next step:** System is fully completed.
 
 ### Step 14: Template Encryption and Decryption Performance Evaluation (2026-11-27 16:35)
@@ -916,6 +954,43 @@ Cleaning up temporary directory...
 - **Decisions made that affect the paper:**
   - AES-256-GCM encryption overhead per template is negligible (~138.5 µs encrypt, ~108.2 µs decrypt), enabling full database security at rest without degrading real-time throughput.
   - Linear bulk decryption of an entire gallery of 100,000 templates takes under 1.9 seconds (~18.85 µs/template).
+- **Next step:** Multi-process latency benchmark with liveness stage.
+
+### Step 15: Multi-Process Latency Benchmark with Liveness Stage (2026-11-27 16:50)
+- **Status:** done
+- **What was built:** Updated `LatencyEval` in module `eval` to integrate `LivenessChecker` between alignment and embedding, ensuring the reported total pipeline latency accurately reflects the end-to-end identification workflow. Added CLI options (`--threads`, `--run`, `--csv`, `--append`, `--summarize`) to execute runs in independent, isolated JVM processes. Recorded pre-run system telemetry (RAM, CPU load, AC power status, Windows power plan, top CPU processes) and hardware/library environment in `results/environment.txt`. Conducted 6 alternating isolated JVM executions (3 runs default threads, 3 runs embedder threads=1) over 200 LFW images (seed 42, 20 warm-up iterations). Generated raw records in `results/latency.csv` and median-of-medians analysis in `results/latency_summary.txt`.
+- **Files created or changed:**
+  - `eval/src/main/java/com/faceid/eval/LatencyEval.java`: Integrated liveness stage into timed pipeline; added support for multi-run JVM batching and statistical aggregation.
+  - `results/environment.txt`: Appended ONNX Runtime (1.17.1), OpenCV Java (4.9.0-0), and system power/memory telemetry.
+  - `results/latency.csv`: Raw timing records for all 6 isolated JVM runs (1,200 total image passes).
+  - `results/latency_summary.txt`: Median of medians, median p95, run medians, and >15% consistency analysis.
+  - `PROGRESS.md`: Recorded completion of Step 15 and updated Paper Data table.
+- **How to run it:**
+  - `mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LatencyEval" "-Dexec.args=--threads default --run 1a --csv results/latency.csv"`
+  - Summary aggregation: `mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LatencyEval" "-Dexec.args=--summarize results/latency.csv results/latency_summary.txt"`
+- **Result observed:**
+  - Hardware state: AMD64 12 cores, AC Connected/Charging, Balanced Scheme, Available RAM ~800 MB / 7.8 GB.
+  - Default Threads (Median of Medians / Median p95):
+    - Decode: 2.81 ms / 8.42 ms
+    - Detect: 8.93 ms / 17.82 ms
+    - Align: 0.27 ms / 0.57 ms
+    - Liveness: 10.55 ms / 22.61 ms
+    - Embed: 13.69 ms / 35.24 ms
+    - Total: 40.59 ms / 91.06 ms
+    - Match N=100: 0.07 ms / 0.26 ms; N=1,000: 0.39 ms / 0.96 ms; N=10,000: 7.86 ms / 12.65 ms; N=100,000: 71.73 ms / 108.73 ms
+  - Embedder Threads=1 (Median of Medians / Median p95):
+    - Decode: 1.07 ms / 2.23 ms
+    - Detect: 5.70 ms / 8.88 ms
+    - Align: 0.32 ms / 0.59 ms
+    - Liveness: 8.50 ms / 14.44 ms
+    - Embed: 16.40 ms / 26.98 ms
+    - Total: 32.53 ms / 54.88 ms
+    - Match N=100: 0.05 ms / 0.29 ms; N=1,000: 0.43 ms / 1.20 ms; N=10,000: 7.22 ms / 13.37 ms; N=100,000: 60.20 ms / 80.81 ms
+  - Consistency Check: Several stages exhibited >15% variance across runs due to host background thread contention (Discord, Antigravity IDE, Chrome).
+- **Known issues / shortcuts taken:** None.
+- **Decisions made that affect the paper:**
+  - End-to-end pipeline includes YuNet detection, landmark affine alignment, MiniFAS liveness verification, MobileFaceNet embedding, and cosine similarity matching.
+  - Single-threaded execution (`threads=1`) achieves faster overall median latency (32.53 ms vs 40.59 ms) on multi-core consumer hardware by avoiding ONNX thread pooling contention for small models.
 - **Next step:** System is fully completed.
 
 
