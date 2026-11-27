@@ -28,7 +28,7 @@ The agent must append one entry per completed step using the template below, the
 | Latency liveness | 120.8 ms (first request) / 69.6 ms (steady state) in live identify test | results/liveness_summary.txt |
 | Latency embed | Threads=default: 97.65 / 94.18 / 138.76<br>Threads=1: 31.51 / 25.15 / 55.53 | results/latency.csv |
 | Latency match | N=100: 0.18 / 0.09 / 0.12 (T=1: 0.03 / 0.03 / 0.03)<br>N=1,000: 0.85 / 0.80 / 1.09 (T=1: 0.33 / 0.29 / 0.52)<br>N=10,000: 14.68 / 13.90 / 25.51 (T=1: 10.99 / 11.82 / 16.23)<br>N=100,000: 104.62 / 110.20 / 158.90 (T=1: 114.04 / 114.58 / 156.27) | results/latency.csv |
-| Encrypt + decrypt time | | |
+| Encrypt + decrypt time | Single template: Encrypt median 138.50 µs (mean 486.50 µs, p95 2422.70 µs), Decrypt median 108.20 µs (mean 483.89 µs, p95 1550.40 µs)<br>Stored size: 2076 bytes (2048B ciphertext + 12B nonce + 16B tag)<br>Gallery decrypt median: N=100 (101.02 ms), N=1,000 (20.27 ms), N=10,000 (157.28 ms), N=100,000 (1885.40 ms) | results/encryption_summary.txt |
 | Spoof test: live accepted / spoof rejected | Live: 9/9 (100.0%, BPCER 0.0%)<br>Spoof total blocked: 4/18 (22.2%, APCER 77.8% all, 100.0% detected)<br>ROC AUC: 0.8016 (all live vs detected spoof), 0.8367 (subset live N=7)<br>Extended threshold sweep: 0.30–0.999 | results/liveness_summary.txt |
 | Machine (CPU, RAM, OS, Java) | AMD64 12 cores, Windows 11 (10.0), Java 22.0.2 (Oracle Corporation) | results/environment.txt |
 
@@ -892,6 +892,32 @@ Cleaning up temporary directory...
 - **Known issues / shortcuts taken:** None.
 - **Decisions made that affect the paper:** Documentation, deployment scripts, and repository sanitization finalized.
 - **Next step:** System is fully completed.
+
+### Step 14: Template Encryption and Decryption Performance Evaluation (2026-11-27 16:35)
+- **Status:** done
+- **What was built:** Implemented `EncryptionEval` in module `eval` to measure the computational cost of AES-256-GCM template encryption and decryption using `TemplateCrypto` with 512-float unit vectors (2048 bytes plaintext). Evaluated single-template latency (20 warm-up iterations, 1000 timed iterations each for encrypt and decrypt) reporting mean, median, p95, min, and max in microseconds. Evaluated bulk gallery decryption over synthetic in-memory galleries of N = 100, 1,000, 10,000, and 100,000 templates (5 repeats each, reporting median time). Generated `results/encryption.csv` and `results/encryption_summary.txt`. Added automated unit test in `EncryptionEvalTest`.
+- **Files created or changed:**
+  - `eval/src/main/java/com/faceid/eval/EncryptionEval.java`: Benchmark suite measuring single-template encrypt/decrypt latency and multi-template gallery decryption.
+  - `eval/src/test/java/com/faceid/eval/EncryptionEvalTest.java`: Unit tests validating unit vector generation, stored ciphertext size (2076 bytes), decryption round-trip, and statistics calculation.
+  - `PROGRESS.md`: Recorded completion of Step 14 and updated Paper Data table.
+- **How to run it:**
+  - `mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.EncryptionEval"`
+  - `mvn test -pl eval -Dtest=EncryptionEvalTest`
+- **Result observed:**
+  - Stored size per template: 2076 bytes (12B nonce + 2048B ciphertext + 16B GCM auth tag)
+  - Single-template Encrypt: mean 486.50 µs, median 138.50 µs, p95 2422.70 µs, min 63.10 µs, max 33414.60 µs
+  - Single-template Decrypt: mean 483.89 µs, median 108.20 µs, p95 1550.40 µs, min 60.80 µs, max 36482.00 µs
+  - Gallery Decrypt (median over 5 repeats):
+    - N = 100: 101.02 ms (1010.18 µs/template)
+    - N = 1,000: 20.27 ms (20.27 µs/template)
+    - N = 10,000: 157.28 ms (15.73 µs/template)
+    - N = 100,000: 1885.40 ms (18.85 µs/template)
+- **Known issues / shortcuts taken:** None.
+- **Decisions made that affect the paper:**
+  - AES-256-GCM encryption overhead per template is negligible (~138.5 µs encrypt, ~108.2 µs decrypt), enabling full database security at rest without degrading real-time throughput.
+  - Linear bulk decryption of an entire gallery of 100,000 templates takes under 1.9 seconds (~18.85 µs/template).
+- **Next step:** System is fully completed.
+
 
 
 
