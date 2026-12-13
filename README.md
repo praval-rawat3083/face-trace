@@ -1,172 +1,209 @@
-# Facial Identification & Verification System
+# FaceTrace
 
-A real-time, privacy-focused face identification and verification system built with Java 21, OpenCV, ONNX Runtime, and Spring Boot. The system performs face detection, 5-point landmark alignment, 512-dimensional facial feature embedding extraction, template encryption with AES-256-GCM, fast 1:N cosine similarity matching, and anti-spoofing liveness verification.
+FaceTrace is a Java 21 face identification system with liveness checking and AES-256-GCM encrypted template storage, running on CPU.
 
-The application includes a self-contained, responsive, dark-themed live web interface (HTML5/CSS3/Vanilla JS) that runs completely offline with no external CDN or framework dependencies.
+## Pipeline
 
----
+Each frame or image passes through five sequential CPU stages:
 
-## 1. Requirements
-
-- **Java Development Kit (JDK):** Version 21 or newer (tested on Oracle JDK 22).
-- **Apache Maven:** Version 3.8+ or 3.9+ (or Maven 3.10).
-- **Webcam / Camera:** For live identification and real-time enrollment in the browser.
-- **Operating System:** Windows, Linux, or macOS with 64-bit architecture.
-
----
-
-## 2. Models Setup (`models/`)
-
-Place the following three pre-trained ONNX models directly into the `models/` directory:
-
-| Model Filename | Purpose | Input / Specs | Source / Origin |
-|---|---|---|---|
-| `face_detection_yunet_2023mar.onnx` | Face detection & 5-point landmarks | Dynamic / $320 \times 320$, BGR | [OpenCV Zoo YuNet](https://github.com/opencv/opencv_zoo/tree/master/models/face_detection_yunet) |
-| `w600k_mbf.onnx` | 512-d face feature embedding | $112 \times 112$, BGR, MobileFaceNet | [InsightFace `buffalo_sc`](https://github.com/deepinsight/insightface/tree/master/python-package) |
-| `best_model.onnx` | Anti-spoofing / liveness check | $128 \times 128$, RGB, MiniFAS variant | [`face-antispoof-onnx` repo](https://github.com/facenox/face-antispoof-onnx) (also `suriAI/face-antispoof-onnx`) |
-
-> [!IMPORTANT]
-> **Non-Commercial License Notice:** The InsightFace models (`w600k_mbf.onnx`) are released under non-commercial licenses and are intended strictly for academic and non-commercial research use only.
-
----
-
-## 3. Data Layout (`data/`)
-
-The system expects data structured as follows:
-
-```
-data/
-├── enroll/                    # Images for enrolling people
-│   ├── <PersonName1>/         # 2-3 photos per person (e.g. 1.jpg, 2.jpg)
-│   └── <PersonName2>/
-├── test/                      # Test photos for verification
-│   ├── <person>_test.jpg      # Known enrolled people
-│   └── <unenrolled>_test.jpg  # Unenrolled subjects (unknowns)
-├── lfw/                       # Labeled Faces in the Wild dataset (for benchmark)
-│   ├── pairs.txt              # Standard LFW pairs evaluation file
-│   └── lfw/                   # LFW subject folders with face images
-│       └── <Subject_Name>/
-│           └── <Subject_Name>_0001.jpg
-├── liveness/                  # Liveness evaluation dataset
-│   ├── live/                  # Bona fide face images
-│   └── spoof/                 # Presentation attack / replay images
-└── faceid.mv.db               # Embedded H2 database storing encrypted templates (git-ignored)
+```text
+Input Image (BGR)
+   │
+   ▼
+[1. YuNet Detection]        ──► Face bounding box + 5 facial landmarks (eyes, nose, mouth corners)
+   │
+   ├──► [2. Face Alignment] ──► Similarity warp to 112x112 BGR canonical crop
+   │         │
+   │         ▼
+   │    [4. MobileFaceNet]  ──► 512-dimensional L2-normalized embedding
+   │
+   └──► [3. MiniFAS]        ──► 1.5x padded 128x128 RGB crop ─► Real probability P(real)
+   │
+   ▼
+[5. 1:N Cosine Matching]    ──► Dot product against decrypted embeddings in memory -> MATCH / UNKNOWN / SPOOF
 ```
 
----
+- Liveness checks use the padded face crop from the original image, while embeddings use the landmark-aligned crop.
+- Stored templates are decrypted with `TEMPLATE_KEY` in memory during matching and are never stored as plaintext embeddings on disk.
 
-## 4. Encryption Key Setup (`TEMPLATE_KEY`)
+## Project Structure
 
-Face embeddings are never stored in plaintext. They are encrypted using AES-256-GCM with a unique 12-byte random nonce per record. A 256-bit (32-byte) base64 key must be provided via the `TEMPLATE_KEY` environment variable.
+- `core` — Pure Java/OpenCV/ONNX Runtime pipeline: detection (`FaceDetector`), alignment (`FaceAligner`), liveness (`LivenessChecker`), embedding (`FaceEmbedder`), cosine matching (`Matcher`), AES-256-GCM encryption (`TemplateCrypto`), and CLI diagnostics.
+- `storage` — Embedded H2 database persistence (`FaceStore`, `Person`) storing person IDs, names, and encrypted template bytes, plus an enrollment/identification CLI demo.
+- `api` — Spring Boot localhost REST server (`127.0.0.1:8080`) with non-blocking lock concurrency control (`HTTP 429` when busy) and an offline HTML/CSS/vanilla-JS web interface.
+- `eval` — Evaluation harnesses for LFW verification (`LfwEval`), stage latency (`LatencyEval`), anti-spoofing (`LivenessEval`), and encryption overhead (`EncryptionEval`).
+- `scripts` — Windows PowerShell helper script (`scripts/start-server.ps1`) for environment checks and launching the server.
 
-### Generate and Save Key in PowerShell:
+## Requirements
+
+- **JDK:** 21 or newer
+- **Maven:** 3.8 or newer
+- **OS:** Windows or Linux (64-bit)
+
+## Models
+
+Download the following three ONNX models and place them in `models/` (model weights are not included in this repository):
+
+| File | Purpose | Source |
+|---|---|---|
+| `face_detection_yunet_2023mar.onnx` | Face detection & 5-point landmarks | [OpenCV Zoo — YuNet](https://github.com/opencv/opencv_zoo/tree/master/models/face_detection_yunet) |
+| `w600k_mbf.onnx` | 512-d face embedding (MobileFaceNet) | [InsightFace `buffalo_sc`](https://github.com/deepinsight/insightface/tree/master/python-package) |
+| `best_model.onnx` | Face anti-spoofing / liveness (MiniFAS variant) | [`facenox/face-antispoof-onnx`](https://github.com/facenox/face-antispoof-onnx) |
+
+> **License Note:** InsightFace models (`w600k_mbf.onnx`) are provided for non-commercial research use only. Check each upstream repository's license before use.
+
+## Setup
+
+Clone the repository and enter the project directory:
+
+```bash
+git clone <repository-url>
+cd face-trace
+```
+
+Generate a 32-byte Base64 encryption key for `TEMPLATE_KEY` (use your own generated key; never commit or share a real key).
+
+**Windows (PowerShell):**
 ```powershell
-# 1. Generate a random 32-byte base64 key:
+# 1. Generate a 32-byte Base64 key
 $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
 
-# 2. Persist the key to your User environment:
-setx TEMPLATE_KEY "<paste-the-generated-key-here>"
+# 2. Save it to your User environment (replace the placeholder)
+setx TEMPLATE_KEY "<YOUR_32_BYTE_BASE64_KEY>"
 
-# 3. Reload into current session (or reopen your terminal):
+# 3. Load it into the current terminal session
 $env:TEMPLATE_KEY = [System.Environment]::GetEnvironmentVariable('TEMPLATE_KEY', 'User')
 ```
 
-> [!WARNING]
-> Never hardcode, commit, or share your `TEMPLATE_KEY`. If `TEMPLATE_KEY` is missing or not a valid 32-byte Base64 string, the application will refuse to start.
+**Linux (Bash):**
+```bash
+export TEMPLATE_KEY="$(openssl rand -base64 32)"
+```
 
----
+Build the project and start the server:
 
-## 5. Building the Project
-
-Compile the multi-module Maven reactor:
-
-```powershell
-$env:TEMPLATE_KEY = [System.Environment]::GetEnvironmentVariable('TEMPLATE_KEY', 'User')
+```bash
 mvn clean package -DskipTests
+java -jar api/target/api-1.0.0-SNAPSHOT.jar
 ```
 
-This compiles all modules (`core`, `storage`, `api`, `eval`) and packages the standalone executable Spring Boot jar at `api/target/api-1.0.0-SNAPSHOT.jar`.
+On Windows, you can also launch the server with:
 
----
-
-## 6. Running the Server & Web Interface
-
-### Using the startup script:
 ```powershell
 .\scripts\start-server.ps1
 ```
 
-### Or using the Java command directly:
-```powershell
-$env:TEMPLATE_KEY = [System.Environment]::GetEnvironmentVariable('TEMPLATE_KEY', 'User')
-java -jar api/target/api-1.0.0-SNAPSHOT.jar
+Open `http://localhost:8080` in your browser to use the web interface.
+
+## Evaluation
+
+All benchmarks live in the `eval` module and write output artifacts under `results/`.
+
+### 1. LFW Verification (`LfwEval`)
+
+Requires the LFW dataset in `data/lfw/` (including `pairs.txt`):
+
+```bash
+mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LfwEval" "-Dexec.args=data/lfw"
 ```
 
-### Accessing the Web Application:
-Open your browser and navigate to:
-**[http://localhost:8080](http://localhost:8080)** (or **http://127.0.0.1:8080**)
+- **Outputs:** `results/lfw_summary.txt`, `results/lfw_scores.csv`, `results/lfw_roc.csv`, `results/environment.txt`
+- **Measured results** (from `results/lfw_summary.txt`, 6,000 pairs, 0 detection failures):
+  - 10-fold CV accuracy: `0.9682 ± 0.0067`
+  - Best single-threshold accuracy: `0.9692` (threshold `0.1840`)
+  - Equal Error Rate (EER): `0.0510` (threshold `0.1130`, FAR `0.0507`, FRR `0.0513`)
 
-### Key Web UI Features:
-- **Live Identification:** Real-time video processing downscaled to 480px, single request in flight, with non-blocking HTTP 429 backpressure.
-- **Liveness Badge:** Visual indicator showing `Live <score>` (green), `Spoof suspected` (red), or `not checked` (grey). Requires 3 consecutive live detections before confirming identity.
-- **Latency Strip:** Live millisecond breakdown across detection, alignment, liveness, embedding, matching, and total round-trip time.
-- **Runtime Threshold Sliders:** Fine-tune matching threshold ($0.10$–$0.80$) and liveness threshold ($0.300$–$0.999$) via `POST /api/config`.
-- **Enrollment & Management:** Enroll faces using webcam snapshots or file uploads; view and delete enrolled individuals.
+### 2. Stage Latency (`LatencyEval`)
 
----
+Benchmarks `decode`, `detect`, `align`, `liveness`, `embed`, `total`, and 1:N cosine matching across synthetic galleries (`N = 100` to `100,000`) on 200 sampled LFW images (seed 42, 20 warm-up iterations):
 
-## 7. Running Evaluation Benchmarks
+```bash
+# Single isolated run (e.g., threads=default or threads=1)
+mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LatencyEval" "-Dexec.args=--threads default --run 1 --csv results/latency.csv"
 
-All benchmark suites reside in the `eval` module and output reproducible summaries to `results/`:
-
-### A. LFW Verification Benchmark (`LfwEval`)
-Evaluates 10-fold cross-validated accuracy, ROC, and Equal Error Rate (EER) on the LFW dataset:
-```powershell
-mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LfwEval"
+# Summarize multi-run CSV
+mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LatencyEval" "-Dexec.args=--summarize results/latency.csv results/latency_summary.txt"
 ```
-- **Output files:** [`results/lfw_summary.txt`](file:///c:/Users/prati/Desktop/facial-identification-system/results/lfw_summary.txt), [`results/lfw_pairs_evaluated.csv`](file:///c:/Users/prati/Desktop/facial-identification-system/results/lfw_pairs_evaluated.csv)
 
-### B. Latency Benchmark (`LatencyEval`)
-Benchmarks per-stage latency (detect, align, embed, total) over 200 LFW images under default and single-thread ONNX settings, plus synthetic 1:N matching ($N = 100$ to $100,000$):
-```powershell
-mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LatencyEval"
-```
-- **Output files:** [`results/latency.csv`](file:///c:/Users/prati/Desktop/facial-identification-system/results/latency.csv), [`results/environment.txt`](file:///c:/Users/prati/Desktop/facial-identification-system/results/environment.txt)
+- **Outputs:** `results/latency.csv`, `results/latency_summary.txt`
+- **Measured results** (from `results/latency_summary.txt`, 3 isolated JVM runs per thread setting; ranges show per-run medians across the 3 runs):
+  - `threads=default`:
+    - `decode`: `1.38–2.89 ms` (median of medians `2.807 ms`, median p95 `8.420 ms`)
+    - `detect`: `6.04–11.96 ms` (median of medians `8.926 ms`, median p95 `17.817 ms`)
+    - `align`: `0.24–0.36 ms` (median of medians `0.273 ms`, median p95 `0.573 ms`)
+    - `liveness`: `9.71–17.77 ms` (median of medians `10.552 ms`, median p95 `22.608 ms`)
+    - `embed`: `8.25–13.99 ms` (median of medians `13.689 ms`, median p95 `35.239 ms`)
+    - `total`: `26.13–49.18 ms` (median of medians `40.590 ms`, median p95 `91.063 ms`)
+    - `match`: `0.04–0.07 ms` (`N=100`), `0.38–1.23 ms` (`N=1,000`), `6.64–12.49 ms` (`N=10,000`), `57.27–93.52 ms` (`N=100,000`)
+  - `threads=1`:
+    - `decode`: `1.06–2.41 ms` (median of medians `1.068 ms`, median p95 `2.230 ms`)
+    - `detect`: `5.69–7.65 ms` (median of medians `5.698 ms`, median p95 `8.876 ms`)
+    - `align`: `0.32–0.36 ms` (median of medians `0.316 ms`, median p95 `0.586 ms`)
+    - `liveness`: `8.25–13.40 ms` (median of medians `8.495 ms`, median p95 `14.444 ms`)
+    - `embed`: `16.05–26.71 ms` (median of medians `16.403 ms`, median p95 `26.981 ms`)
+    - `total`: `32.41–49.47 ms` (median of medians `32.530 ms`, median p95 `54.883 ms`)
+    - `match`: `0.04–0.13 ms` (`N=100`), `0.35–0.56 ms` (`N=1,000`), `5.72–8.55 ms` (`N=10,000`), `60.06–64.72 ms` (`N=100,000`)
+  - Latency varies significantly between runs on the same host (exceeding 15% spread on most stages) and will vary between machines depending on CPU architecture, thermal throttling, power plan, and background load.
 
-### C. Liveness & Anti-Spoofing Benchmark (`LivenessEval`)
-Evaluates bona fide (live) vs presentation attack (spoof) images, calculates threshold-free ROC AUC, and runs an extended threshold sweep ($0.30$ to $0.999$):
-```powershell
+### 3. Liveness Evaluation (`LivenessEval`)
+
+Evaluates live images in `data/liveness/live/` and presentation-attack images in `data/liveness/spoof/`:
+
+```bash
 mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.LivenessEval"
 ```
-- **Output files:** [`results/liveness_summary.txt`](file:///c:/Users/prati/Desktop/facial-identification-system/results/liveness_summary.txt), [`results/liveness_scores.csv`](file:///c:/Users/prati/Desktop/facial-identification-system/results/liveness_scores.csv), [`results/liveness_roc.csv`](file:///c:/Users/prati/Desktop/facial-identification-system/results/liveness_roc.csv)
 
----
+- **Outputs:** `results/liveness_summary.txt`, `results/liveness_scores.csv`, `results/liveness_roc.csv`
+- **Measured results** (from `results/liveness_summary.txt`, default threshold `0.50`):
+  - Live accepted: `9 / 9` (`BPCER: 0.0000`)
+  - Spoof rejected by liveness model (over detected faces): `0 / 14` (`APCER: 1.0000`)
+  - Spoof blocked only because no face was detected: `4 / 18` (`APCER` over all spoof attempts: `0.7778`)
+  - Threshold-free ROC AUC: `0.8016` over detected spoofs (`0.8367` on the 7-image live subset)
 
-## 8. Running Automated Unit Tests
+### 4. Encryption Overhead (`EncryptionEval`)
 
-Execute the complete test suite across all modules:
+Benchmarks AES-256-GCM encryption and decryption on synthetic 512-float unit vectors (2,048-byte plaintext, 1,000 single-template iterations after 20 warm-up, plus 5 repeats per gallery size):
 
-```powershell
-$env:TEMPLATE_KEY = [System.Environment]::GetEnvironmentVariable('TEMPLATE_KEY', 'User')
+```bash
+mvn -q exec:java -pl eval "-Dexec.mainClass=com.faceid.eval.EncryptionEval"
+```
+
+- **Outputs:** `results/encryption.csv`, `results/encryption_summary.txt`
+- **Measured results** (from `results/encryption_summary.txt`):
+  - The benchmark uses 2,076-byte templates (2,048 B ciphertext + 12 B nonce + 16 B tag). Template sizes in the live database are slightly smaller and vary; this difference has not been investigated.
+  - Single template encrypt: mean `486.50 µs`, median `138.50 µs`, p95 `2422.70 µs`, min `63.10 µs`, max `33414.60 µs`
+  - Single template decrypt: mean `483.89 µs`, median `108.20 µs`, p95 `1550.40 µs`, min `60.80 µs`, max `36482.00 µs`
+  - Gallery load & decrypt (5 runs):
+    - `N = 100`: median `101.02 ms` (`62.5–167.8 ms`)
+    - `N = 1,000`: median `20.27 ms` (`14.7–81.2 ms`)
+    - `N = 10,000`: median `157.28 ms` (`118.3–214.8 ms`)
+    - `N = 100,000`: median `1885.40 ms` (`1625.7–2078.6 ms`)
+    - N=100 is slower than N=1,000, probably because it ran first, during JVM warm-up; this was not verified.
+
+## Limitations
+
+- **LFW accuracy gap:** Measured 10-fold LFW verification accuracy (`0.9682`) is about 3 percentage points below the MobileFaceNet model's published figure; the cause of this difference was not investigated.
+- **Liveness rejection failure at default threshold:** On our small test set (`data/liveness/`), the MiniFAS model did not reject any detected print or replay spoof at the default threshold (`0.50`). Any explanation for why those spoofs scored high is an untested possibility, not an established finding.
+- **Security and testing scope:** AES-256-GCM provides encryption at rest for stored database records, not biometric template protection. Decrypted embeddings exist in memory during matching, and encryption at rest does not protect them against anyone who has the key or the running process. No presentation injection-attack testing or demographic fairness/bias evaluation was performed.
+
+## Privacy
+
+- **Encrypted storage:** Only encrypted 512-d embeddings and person labels are written to the embedded H2 database (`data/faceid.mv.db`).
+- **No image persistence:** Camera frames submitted to the API are decoded in memory and are never written to disk.
+- **Localhost binding:** The server binds exclusively to `127.0.0.1:8080`.
+- **Consent:** Obtain explicit consent from individuals before enrolling their biometric templates.
+
+## Tests
+
+Ensure `TEMPLATE_KEY` is set in your environment, then run:
+
+```bash
 mvn test
 ```
 
----
+## Authors and usage
 
-## 9. Troubleshooting Common Issues
+Dr. Amit Kumar (Mentor), Pratibha Manral, Kartik Rawat, Sahil Kumar, Praval Rawat  
+Graphic Era Deemed to be University, Dehradun, India.
 
-| Issue / Error | Cause | Resolution |
-|---|---|---|
-| `IllegalArgumentException: TEMPLATE_KEY environment variable is not set` | Missing encryption key | Run `$env:TEMPLATE_KEY = [System.Environment]::GetEnvironmentVariable('TEMPLATE_KEY', 'User')` in your active terminal, or generate one using `setx`. |
-| `IllegalStateException: ... Model file not found` | Missing ONNX weights | Verify that `face_detection_yunet_2023mar.onnx`, `w600k_mbf.onnx`, and `best_model.onnx` are located inside `models/`. |
-| `Port 8080 was already in use` | Another server instance or service is running | Terminate the process using port 8080: `Stop-Process -Id (Get-NetTCPConnection -LocalPort 8080).OwningProcess -Force` |
-| Browser shows *"Camera access denied"* | Missing webcam permissions | Check your browser's site settings for `http://localhost:8080` and allow camera access. Ensure no other application (Zoom, Teams) has locked the camera. |
-| `HTTP 429 Too Many Requests` | Rapid camera frame rate | Expected behavior. The server processes one frame at a time without queuing to guarantee low latency. |
-
----
-
-## 10. Limitations
-
-- **Liveness Model Performance on Spoofs:** On our small presentation attack dataset (`data/liveness/spoof`), the `MiniFAS` anti-spoofing model did not reject print/replay attacks at the default threshold of $0.50$ (APCER was 100% on faces detected by YuNet; 4 low-quality spoofs were blocked solely because no face was detected). The model output high real-probability scores ($>0.98$) for replay samples due to domain discrepancies between the model's training distribution and consumer webcams/screens. Operating at elevated thresholds ($0.995$–$0.999$) or combining multi-frame temporal checks improves rejection, but a specialized domain-adapted anti-spoofing model is recommended for high-security environments.
-- **Single Pipeline Lock:** To prevent concurrency race conditions within OpenCV's native C++ state, pipeline inferences are serialized using a non-blocking `ReentrantLock`. Under concurrent requests, non-acquiring threads receive HTTP 429 immediately rather than queuing.
-- **Lighting and Pose Sensitivity:** Face detection accuracy drops significantly under severe occlusions, extreme profile angles ($>45^\circ$), or very dim lighting conditions.
+Code is for academic use; the models keep their own licenses.

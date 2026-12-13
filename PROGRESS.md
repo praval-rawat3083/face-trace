@@ -83,7 +83,7 @@ The agent must append one entry per completed step using the template below, the
 [OpenCV] Native library loaded successfully via OpenCV.loadLocally().
 
 [Models Directory]
-  Path: C:\Users\prati\Desktop\facial-identification-system\models
+  Path: models
 
 [ONNX Files Found in Directory (0)]:
   (None found)
@@ -132,7 +132,7 @@ Details: Liveness Model file was not found in the models directory.
 [OpenCV] Native library loaded successfully via OpenCV.loadLocally().
 
 [Models Directory]
-  Path: C:\Users\prati\Desktop\facial-identification-system\models
+  Path: models
 
 [ONNX Files Found in Directory (3)]:
   - best_model.onnx
@@ -142,7 +142,7 @@ Details: Liveness Model file was not found in the models directory.
 --------------------------------------------------
 1. Face Detection Model: YuNet
 --------------------------------------------------
-Model file: C:\Users\prati\Desktop\facial-identification-system\models\face_detection_yunet_2023mar.onnx
+Model file: models\face_detection_yunet_2023mar.onnx
 Status: CONFIRMED - YuNet model loaded successfully through OpenCV FaceDetectorYN.
 Configuration:
   - Input size: 320x320
@@ -153,7 +153,7 @@ Configuration:
 --------------------------------------------------
 2. Face Embedding Model
 --------------------------------------------------
-Model file: C:\Users\prati\Desktop\facial-identification-system\models\w600k_mbf.onnx
+Model file: models\w600k_mbf.onnx
 Status: CONFIRMED - Face Embedding Model loaded successfully with ONNX Runtime.
 Inputs (1):
   - Name: "input.1", Type: FLOAT, Shape: [-1, 3, 112, 112]
@@ -163,7 +163,7 @@ Outputs (1):
 --------------------------------------------------
 3. Liveness / Anti-Spoofing Model
 --------------------------------------------------
-Model file: C:\Users\prati\Desktop\facial-identification-system\models\best_model.onnx
+Model file: models\best_model.onnx
 Status: CONFIRMED - Liveness Model loaded successfully with ONNX Runtime.
 Inputs (1):
   - Name: "input", Type: FLOAT, Shape: [-1, 3, 128, 128]
@@ -198,7 +198,7 @@ Outputs (1):
 ==================================================
 Processing 6 image(s)...
 
-Processing: WhatsApp Image 2026-09-24 at 14.11.24 (1).jpeg
+Processing: sample_1.jpeg
   Face detected with score: 0.9276
   Bounding box: [x=413.1, y=306.1, width=329.3, height=465.8]
   Landmarks (x, y):
@@ -208,10 +208,10 @@ Processing: WhatsApp Image 2026-09-24 at 14.11.24 (1).jpeg
     4: Right Mouth Corner: (506.31, 640.68)
     5: Left Mouth Corner: (641.45, 647.11)
   Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=505.67, lm2.x=659.37)
-  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
-  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+  Saved aligned face to: out\aligned.png (size: 112x112)
+  Saved annotated image to: out\landmarks.png
 
-Processing: WhatsApp Image 2026-09-24 at 14.11.24.jpeg
+Processing: sample_2.jpeg
   Face detected with score: 0.8892
   Bounding box: [x=300.6, y=353.6, width=445.5, height=577.4]
   Landmarks (x, y):
@@ -221,10 +221,10 @@ Processing: WhatsApp Image 2026-09-24 at 14.11.24.jpeg
     4: Right Mouth Corner: (431.84, 763.97)
     5: Left Mouth Corner: (612.56, 784.33)
   Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=444.22, lm2.x=651.99)
-  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
-  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+  Saved aligned face to: out\aligned.png (size: 112x112)
+  Saved annotated image to: out\landmarks.png
 
-Processing: WhatsApp Image 2026-09-24 at 14.32.22.jpeg
+Processing: sample_3.jpeg
   Face detected with score: 0.8534
   Bounding box: [x=247.9, y=242.5, width=458.1, height=555.0]
   Landmarks (x, y):
@@ -234,10 +234,10 @@ Processing: WhatsApp Image 2026-09-24 at 14.32.22.jpeg
     4: Right Mouth Corner: (382.32, 629.64)
     5: Left Mouth Corner: (581.19, 629.56)
   Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=370.47, lm2.x=590.55)
-  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
-  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+  Saved aligned face to: out\aligned.png (size: 112x112)
+  Saved annotated image to: out\landmarks.png
 
-Processing: WhatsApp Image 2026-09-24 at 14.33.12.jpeg
+Processing: sample_4.jpeg
   Face detected with score: 0.9275
   Bounding box: [x=399.6, y=354.5, width=322.2, height=421.8]
   Landmarks (x, y):
@@ -247,10 +247,10 @@ Processing: WhatsApp Image 2026-09-24 at 14.33.12.jpeg
     4: Right Mouth Corner: (497.28, 653.58)
     5: Left Mouth Corner: (639.56, 661.76)
   Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=503.36, lm2.x=653.17)
-  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
-  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+  Saved aligned face to: out\aligned.png (size: 112x112)
+  Saved annotated image to: out\landmarks.png
 
-Processing: WhatsApp Image 2026-09-24 at 14.34.42.jpeg
+Processing: sample_5.jpeg
   Face detected with score: 0.8798
   Bounding box: [x=292.7, y=262.0, width=418.5, height=526.1]
   Landmarks (x, y):
@@ -260,10 +260,10 @@ Processing: WhatsApp Image 2026-09-24 at 14.34.42.jpeg
     4: Right Mouth Corner: (425.82, 641.54)
     5: Left Mouth Corner: (580.96, 646.48)
   Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=418.33, lm2.x=602.55)
-  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
-  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+  Saved aligned face to: out\aligned.png (size: 112x112)
+  Saved annotated image to: out\landmarks.png
 
-Processing: WhatsApp Image 2026-09-24 at 14.35.14.jpeg
+Processing: sample_6.jpeg
   Face detected with score: 0.9239
   Bounding box: [x=341.5, y=462.0, width=252.1, height=318.6]
   Landmarks (x, y):
@@ -273,8 +273,8 @@ Processing: WhatsApp Image 2026-09-24 at 14.35.14.jpeg
     4: Right Mouth Corner: (455.33, 719.11)
     5: Left Mouth Corner: (543.50, 681.97)
   Landmark x-ordering check (lm1.x < lm2.x): true (lm1.x=396.42, lm2.x=498.37)
-  Saved aligned face to: C:\Users\prati\Desktop\facial-identification-system\out\aligned.png (size: 112x112)
-  Saved annotated image to: C:\Users\prati\Desktop\facial-identification-system\out\landmarks.png
+  Saved aligned face to: out\aligned.png (size: 112x112)
+  Saved annotated image to: out\landmarks.png
 
 ==================================================
                 AlignDemo Finished                
@@ -301,25 +301,25 @@ Processing: WhatsApp Image 2026-09-24 at 14.35.14.jpeg
 ==================================================
       CompareAll: N x N Cosine Similarity Matrix  
 ==================================================
-Folder: C:\Users\prati\Desktop\facial-identification-system\data\samples
+Folder: data\samples
 Total images found: 6
 
 Images Indexed (6):
-  [0] WhatsApp Image 2026-09-24 at 14.11.24 (1).jpeg
-  [1] WhatsApp Image 2026-09-24 at 14.11.24.jpeg
-  [2] WhatsApp Image 2026-09-24 at 14.32.22.jpeg
-  [3] WhatsApp Image 2026-09-24 at 14.33.12.jpeg
-  [4] WhatsApp Image 2026-09-24 at 14.34.42.jpeg
-  [5] WhatsApp Image 2026-09-24 at 14.35.14.jpeg
+  [0] sample_1.jpeg
+  [1] sample_2.jpeg
+  [2] sample_3.jpeg
+  [3] sample_4.jpeg
+  [4] sample_5.jpeg
+  [5] sample_6.jpeg
 
 Image File                                            [0]      [1]      [2]      [3]      [4]      [5]   
 ---------------------------------------------------------------------------------------------------------
-[0] WhatsApp Image 2026-09-24 at 14.11.24 (1)....     1.0000   0.0947   0.0277   0.0348  -0.0377   0.0183
-[1] WhatsApp Image 2026-09-24 at 14.11.24.jpeg        0.0947   1.0000  -0.0189  -0.0066  -0.0197   0.0613
-[2] WhatsApp Image 2026-09-24 at 14.32.22.jpeg        0.0277  -0.0189   1.0000   0.1437   0.1077   0.0329
-[3] WhatsApp Image 2026-09-24 at 14.33.12.jpeg        0.0348  -0.0066   0.1437   1.0000   0.1491  -0.0262
-[4] WhatsApp Image 2026-09-24 at 14.34.42.jpeg       -0.0377  -0.0197   0.1077   0.1491   1.0000   0.0786
-[5] WhatsApp Image 2026-09-24 at 14.35.14.jpeg        0.0183   0.0613   0.0329  -0.0262   0.0786   1.0000
+[0] sample_1.jpeg                                   1.0000   0.0947   0.0277   0.0348  -0.0377   0.0183
+[1] sample_2.jpeg                                    0.0947   1.0000  -0.0189  -0.0066  -0.0197   0.0613
+[2] sample_3.jpeg                                    0.0277  -0.0189   1.0000   0.1437   0.1077   0.0329
+[3] sample_4.jpeg                                    0.0348  -0.0066   0.1437   1.0000   0.1491  -0.0262
+[4] sample_5.jpeg                                   -0.0377  -0.0197   0.1077   0.1491   1.0000   0.0786
+[5] sample_6.jpeg                                    0.0183   0.0613   0.0329  -0.0262   0.0786   1.0000
 ==================================================
 ```
 - **Known issues / shortcuts taken:** None.
@@ -349,8 +349,8 @@ Image File                                            [0]      [1]      [2]     
 ==================================================
             LFW Evaluation Harness                
 ==================================================
-LFW Directory : C:\Users\prati\Desktop\facial-identification-system\data\lfw
-Pairs file    : C:\Users\prati\Desktop\facial-identification-system\data\lfw\pairs.txt
+LFW Directory : data\lfw
+Pairs file    : data\lfw\pairs.txt
 Per-fold cap  : 25 matched + 25 mismatched
 Total pairs to evaluate: 500
 
@@ -462,7 +462,7 @@ match (N=100000)     1          synthetic       114.043      114.575    156.271 
                Face ID System Demo                
 ==================================================
 Command        : enroll
-Target Path    : C:\Users\prati\Desktop\facial-identification-system\data\enroll
+Target Path    : data\enroll
 Threshold      : 0.1500
 Database       : data/faceid.mv.db
 
@@ -474,7 +474,7 @@ Enrolling people from subdirectories...
   - 2.jpg                     : ENROLLED (detect 6.4 ms, align 0.3 ms, embed 21.7 ms, total 31.2 ms)
   - 3.jpg                     : ENROLLED (detect 8.6 ms, align 0.8 ms, embed 24.2 ms, total 35.0 ms)
 
-[Person] Pratibha (3 photos found):
+[Person] Person A (3 photos found):
   - 1.jpg                     : ENROLLED (detect 5.4 ms, align 0.2 ms, embed 18.0 ms, total 24.9 ms)
   - 2.jpg                     : ENROLLED (detect 4.1 ms, align 0.2 ms, embed 21.2 ms, total 27.5 ms)
   - 3.jpg                     : ENROLLED (detect 5.1 ms, align 0.3 ms, embed 16.1 ms, total 22.4 ms)
@@ -512,7 +512,7 @@ Template ID : 3 (Person ID 1, Name: George_W_Bush)
                Face ID System Demo                
 ==================================================
 Command        : identify
-Target Path    : C:\Users\prati\Desktop\facial-identification-system\data\test
+Target Path    : data\test
 Threshold      : 0.1500
 Database       : data/faceid.mv.db
 
@@ -522,7 +522,7 @@ Image File                     | Decision   | Matched Name         |    Score | 
 ------------------------------------------------------------------------------------------------------------------------
 bush_test.jpg                  | MATCH      | George_W_Bush        |   0.5813 |     0.1500 | 29.1 / 21.8 / 34.3 / 19.39 / 105.4 ms
 no_face.jpg                    | NO_FACE    | None                 |      N/A |     0.1500 | 3.4 / 0.0 / 0.0 / 0.00 / 3.4 ms
-pratibha_test.jpg              | MATCH      | Pratibha             |   0.6904 |     0.1500 | 7.2 / 0.3 / 24.2 / 2.44 / 34.1 ms
+test_face.jpg              | MATCH      | Person A             |   0.6904 |     0.1500 | 7.2 / 0.3 / 24.2 / 2.44 / 34.1 ms
 unenrolled_blair.jpg           | UNKNOWN    | George_W_Bush        |   0.0392 |     0.1500 | 3.7 / 0.2 / 18.5 / 1.67 / 24.1 ms
 ------------------------------------------------------------------------------------------------------------------------
 ```
@@ -572,7 +572,7 @@ unenrolled_blair.jpg           | UNKNOWN    | George_W_Bush        |   0.0392 | 
 [Sample Identify Response]
 {
     "decision":  "MATCH",
-    "name":  "Pratibha",
+    "name":  "Person A",
     "score":  0.69042224,
     "threshold":  0.15,
     "box":  {
@@ -613,7 +613,7 @@ Max RTT        : 693.30 ms
 
 ### Step 10: Per-Stage Pipeline Warm-Up Optimization (2026-11-24 18:22)
 - **Status:** done
-- **What was built:** Optimized the pipeline warm-up sequence in `Pipeline` and `PipelineService`. Previously, the blank synthetic test image contained no face, skipping alignment, embedding, and matching during warm-up, causing the first real face request to incur a 570.9 ms cold-start latency spike. Implemented `warmUp(int iterations)` in `Pipeline` that primes each stage separately with synthetic inputs for 10 iterations each: (1) `FaceDetector` on a generated 320x320 Mat, (2) `FaceAligner` on a generated Mat with 5 fixed synthetic landmarks, (3) `FaceEmbedder` on a generated 112x112 Mat (priming ONNX Runtime CPU session graphs and tensor buffers), and (4) `Matcher` against a small synthetic gallery. `PipelineService` now reports `warmedUp=true` only after all individual stage warm-ups complete. Verified with 6 sequential requests of a real face image (`data/test/pratibha_test.jpg`): the first request took only 40.6 ms server time (97.02 ms RTT), closely matching subsequent steady-state requests (21.3–26.5 ms server time).
+- **What was built:** Optimized the pipeline warm-up sequence in `Pipeline` and `PipelineService`. Previously, the blank synthetic test image contained no face, skipping alignment, embedding, and matching during warm-up, causing the first real face request to incur a 570.9 ms cold-start latency spike. Implemented `warmUp(int iterations)` in `Pipeline` that primes each stage separately with synthetic inputs for 10 iterations each: (1) `FaceDetector` on a generated 320x320 Mat, (2) `FaceAligner` on a generated Mat with 5 fixed synthetic landmarks, (3) `FaceEmbedder` on a generated 112x112 Mat (priming ONNX Runtime CPU session graphs and tensor buffers), and (4) `Matcher` against a small synthetic gallery. `PipelineService` now reports `warmedUp=true` only after all individual stage warm-ups complete. Verified with 6 sequential requests of a real face image (`data/test/test_face.jpg`): the first request took only 40.6 ms server time (97.02 ms RTT), closely matching subsequent steady-state requests (21.3–26.5 ms server time).
 - **Files created or changed:**
   - `core/src/main/java/com/faceid/core/Pipeline.java`: Added `warmUp(int iterations)` method running stage-by-stage synthetic inputs.
   - `api/src/main/java/com/faceid/api/PipelineService.java`: Updated `@PostConstruct init()` to invoke `pipeline.warmUp(10)` across all stages before reporting `warmedUp=true`.
@@ -636,12 +636,12 @@ Max RTT        : 693.30 ms
 ------------------------------------------------------------------------------------------------------------------------
 Req#  | Decision | Matched Name    | Score    | RTT (ms)   | Stage Timings: detect / align / embed / match / total (ms)
 ------------------------------------------------------------------------------------------------------------------------
-1     | MATCH    | Pratibha        | 0.6904   | 97.02      | 11.8 / 0.2 / 20.1 / 6.84 / 40.6 ms
-2     | MATCH    | Pratibha        | 0.6904   | 30.22      | 4.1 / 0.4 / 17.4 / 2.00 / 23.9 ms
-3     | MATCH    | Pratibha        | 0.6904   | 35.47      | 6.7 / 0.5 / 16.0 / 2.60 / 25.9 ms
-4     | MATCH    | Pratibha        | 0.6904   | 26.09      | 4.8 / 0.2 / 15.2 / 1.59 / 21.8 ms
-5     | MATCH    | Pratibha        | 0.6904   | 30.90      | 9.7 / 0.5 / 14.9 / 1.33 / 26.5 ms
-6     | MATCH    | Pratibha        | 0.6904   | 25.89      | 5.4 / 0.3 / 14.4 / 1.05 / 21.3 ms
+1     | MATCH    | Person A        | 0.6904   | 97.02      | 11.8 / 0.2 / 20.1 / 6.84 / 40.6 ms
+2     | MATCH    | Person A        | 0.6904   | 30.22      | 4.1 / 0.4 / 17.4 / 2.00 / 23.9 ms
+3     | MATCH    | Person A        | 0.6904   | 35.47      | 6.7 / 0.5 / 16.0 / 2.60 / 25.9 ms
+4     | MATCH    | Person A        | 0.6904   | 26.09      | 4.8 / 0.2 / 15.2 / 1.59 / 21.8 ms
+5     | MATCH    | Person A        | 0.6904   | 30.90      | 9.7 / 0.5 / 14.9 / 1.33 / 26.5 ms
+6     | MATCH    | Person A        | 0.6904   | 25.89      | 5.4 / 0.3 / 14.4 / 1.05 / 21.3 ms
 ------------------------------------------------------------------------------------------------------------------------
 ```
 - **Known issues / shortcuts taken:** None.
@@ -667,12 +667,12 @@ Req#  | Decision | Matched Name    | Score    | RTT (ms)   | Stage Timings: dete
 ==================================================
   Liveness / Anti-Spoofing Evaluation (MiniFAS)  
 ==================================================
-Live directory:  C:\Users\prati\Desktop\facial-identification-system\data\liveness\live
-Spoof directory: C:\Users\prati\Desktop\facial-identification-system\data\liveness\spoof
+Live directory:  data\liveness\live
+Spoof directory: data\liveness\spoof
 Found 9 live images.
 Found 18 spoof images.
-Wrote scores to: C:\Users\prati\Desktop\facial-identification-system\results\liveness_scores.csv
-Wrote summary to: C:\Users\prati\Desktop\facial-identification-system\results\liveness_summary.txt
+Wrote scores to: results\liveness_scores.csv
+Wrote summary to: results\liveness_summary.txt
 
 --------------------------------------------------
 Liveness Evaluation Results (Threshold = 0.5):
@@ -800,12 +800,12 @@ Threshold-free ROC AUC (Subset Live vs Spoof): 0.8367 (over detected spoofs)
 [6 Sequential Real Face Identify Requests (/api/identify)]
 Req#  | Decision | Name       | Score    | RTT (ms)   | Liveness                               | Timings (det/aln/live/emb/match/tot ms)
 ---------------------------------------------------------------------------------------------------------------------------------------
-1     | MATCH    | Pratibha   | 0.6904   | 1045.40    | chk=True, pR=0.99999, th=0.50, pass=True | 87.5 / 4.2 / 120.8 / 160.1 / 15.81 / 391.9 ms
-2     | MATCH    | Pratibha   | 0.6904   | 620.57     | chk=True, pR=0.99999, th=0.50, pass=True | 48.9 / 0.7 / 69.6 / 187.4 / 15.43 / 322.0 ms
-3     | MATCH    | Pratibha   | 0.6904   | 1087.62    | chk=True, pR=0.99999, th=0.50, pass=True | 62.7 / 0.7 / 434.7 / 175.7 / 22.01 / 696.0 ms
-4     | MATCH    | Pratibha   | 0.6904   | 1981.19    | chk=True, pR=0.99999, th=0.50, pass=True | 275.4 / 11.9 / 169.7 / 304.4 / 45.96 / 810.8 ms
-5     | MATCH    | Pratibha   | 0.6904   | 1345.38    | chk=True, pR=0.99999, th=0.50, pass=True | 94.2 / 3.9 / 97.6 / 332.9 / 21.60 / 550.2 ms
-6     | MATCH    | Pratibha   | 0.6904   | 1755.47    | chk=True, pR=0.99999, th=0.50, pass=True | 89.3 / 0.7 / 142.2 / 382.4 / 16.38 / 631.1 ms
+1     | MATCH    | Person A   | 0.6904   | 1045.40    | chk=True, pR=0.99999, th=0.50, pass=True | 87.5 / 4.2 / 120.8 / 160.1 / 15.81 / 391.9 ms
+2     | MATCH    | Person A   | 0.6904   | 620.57     | chk=True, pR=0.99999, th=0.50, pass=True | 48.9 / 0.7 / 69.6 / 187.4 / 15.43 / 322.0 ms
+3     | MATCH    | Person A   | 0.6904   | 1087.62    | chk=True, pR=0.99999, th=0.50, pass=True | 62.7 / 0.7 / 434.7 / 175.7 / 22.01 / 696.0 ms
+4     | MATCH    | Person A   | 0.6904   | 1981.19    | chk=True, pR=0.99999, th=0.50, pass=True | 275.4 / 11.9 / 169.7 / 304.4 / 45.96 / 810.8 ms
+5     | MATCH    | Person A   | 0.6904   | 1345.38    | chk=True, pR=0.99999, th=0.50, pass=True | 94.2 / 3.9 / 97.6 / 332.9 / 21.60 / 550.2 ms
+6     | MATCH    | Person A   | 0.6904   | 1755.47    | chk=True, pR=0.99999, th=0.50, pass=True | 89.3 / 0.7 / 142.2 / 382.4 / 16.38 / 631.1 ms
 ```
   - `mvn test` results:
 ```
@@ -846,8 +846,8 @@ Req#  | Decision | Name       | Score    | RTT (ms)   | Liveness                
 - **Result observed:**
   - Fresh clone build:
 ```
-Cloning into temporary directory: C:\Users\prati\AppData\Local\Temp\faceid-test-71b6fd1289b340ef9e9971b64bea4d68
-Cloning into 'C:\Users\prati\AppData\Local\Temp\faceid-test-71b6fd1289b340ef9e9971b64bea4d68'...
+Cloning into temporary directory: <temp dir>
+Cloning into '<temp dir>'...
 done.
 Running: mvn -q -DskipTests package
 Build finished with exit code: 0

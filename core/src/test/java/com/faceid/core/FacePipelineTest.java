@@ -33,9 +33,9 @@ public class FacePipelineTest {
 
     @Test
     void testSampleImageDetectionAndAlignment() {
-        Path sample = Paths.get("data", "samples", "WhatsApp Image 2026-09-24 at 14.11.24 (1).jpeg");
+        Path sample = Paths.get("data", "samples", "sample_face.jpeg");
         if (!Files.exists(sample)) {
-            sample = Paths.get("..", "data", "samples", "WhatsApp Image 2026-09-24 at 14.11.24 (1).jpeg");
+            sample = Paths.get("..", "data", "samples", "sample_face.jpeg");
         }
         if (!Files.exists(sample)) {
             return; // Skip if samples directory is not present

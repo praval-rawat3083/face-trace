@@ -61,7 +61,7 @@ Every number must come from a real run. Never hard-code or invent results. Log t
 
 ## 7. Out of scope (do NOT build)
 
-Attendance features, fingerprint, multimodal fusion, JS frameworks and build tools are out of scope; a hand-written HTML/CSS/vanilla-JS page is in scope, Docker, user roles, model training, cloud deployment, PostgreSQL/pgvector.
+Fingerprint, multimodal fusion, JS frameworks and build tools are out of scope; a hand-written HTML/CSS/vanilla-JS page is in scope, Docker, user roles, model training, cloud deployment, PostgreSQL/pgvector.
 
 ## 8. Working rules for the agent
 
