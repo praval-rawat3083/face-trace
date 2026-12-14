@@ -10,6 +10,8 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -111,5 +113,40 @@ public class FaceStoreTest {
         // Plaintext embedding would contain exact float bytes; verify that raw bytes cannot be decrypted without key
         TemplateCrypto wrongCrypto = new TemplateCrypto(new byte[32]);
         assertThrows(RuntimeException.class, () -> wrongCrypto.decrypt(encryptedBytes));
+    }
+
+    @Test
+    void testRenamePersonAndReplaceTemplatesSubset() {
+        float[] oldEmb = randomEmbedding();
+        float[] newEmb = randomEmbedding();
+
+        store.enroll("Alice", oldEmb);
+        store.enroll("Bob", randomEmbedding());
+
+        List<Person> people = store.listPeople();
+        long aliceId = people.stream().filter(p -> p.name().equals("Alice")).findFirst().orElseThrow().id();
+
+        assertTrue(store.renamePerson(aliceId, "Alice Updated"));
+        Optional<Person> renamed = store.findPersonById(aliceId);
+        assertTrue(renamed.isPresent());
+        assertEquals("Alice Updated", renamed.get().name());
+
+        assertThrows(IllegalStateException.class, () -> store.renamePerson(aliceId, "Bob"));
+        assertThrows(IllegalArgumentException.class, () -> store.renamePerson(aliceId, "   "));
+
+        long cutoff = store.getMaxTemplateId(aliceId);
+        store.enroll("Alice Updated", newEmb);
+        int removed = store.deleteTemplatesUpTo(aliceId, cutoff);
+        assertEquals(1, removed);
+
+        Map<Long, Integer> counts = store.getTemplateCountsByPerson();
+        assertEquals(1, counts.get(aliceId));
+
+        List<EnrolledTemplate> loaded = store.loadAllTemplates();
+        EnrolledTemplate updated = loaded.stream()
+                .filter(t -> t.personName().equals("Alice Updated"))
+                .findFirst()
+                .orElseThrow();
+        assertArrayEquals(newEmb, updated.embedding(), 1e-6f);
     }
 }

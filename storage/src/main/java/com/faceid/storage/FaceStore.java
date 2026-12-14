@@ -11,7 +11,10 @@ import java.nio.file.Paths;
 import java.sql.*;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * H2 persistent database store for people and encrypted face templates.
@@ -166,6 +169,109 @@ public class FaceStore implements TemplateStore, AutoCloseable {
             throw new RuntimeException("Failed to load templates: " + e.getMessage(), e);
         }
         return templates;
+    }
+
+    /**
+     * Finds a person by database ID.
+     */
+    public synchronized Optional<Person> findPersonById(long personId) {
+        String sql = "SELECT id, name FROM people WHERE id = ?;";
+        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
+            stmt.setLong(1, personId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(new Person(rs.getLong("id"), rs.getString("name")));
+                }
+            }
+            return Optional.empty();
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to look up person with ID " + personId + ": " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Renames an existing person by ID.
+     *
+     * @throws IllegalArgumentException if newName is null or blank
+     * @throws IllegalStateException    if another person already uses newName
+     */
+    public synchronized boolean renamePerson(long personId, String newName) {
+        if (newName == null || newName.trim().isEmpty()) {
+            throw new IllegalArgumentException("Person name cannot be null or empty.");
+        }
+        String trimmed = newName.trim();
+
+        String conflictSql = "SELECT id FROM people WHERE name = ? AND id <> ?;";
+        try (PreparedStatement stmt = connection.prepareStatement(conflictSql)) {
+            stmt.setString(1, trimmed);
+            stmt.setLong(2, personId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    throw new IllegalStateException("A person named '" + trimmed + "' already exists.");
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to validate rename for person ID " + personId + ": " + e.getMessage(), e);
+        }
+
+        String updateSql = "UPDATE people SET name = ? WHERE id = ?;";
+        try (PreparedStatement stmt = connection.prepareStatement(updateSql)) {
+            stmt.setString(1, trimmed);
+            stmt.setLong(2, personId);
+            int rows = stmt.executeUpdate();
+            return rows > 0;
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to rename person ID " + personId + ": " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Returns a map of person ID to enrolled template count.
+     */
+    public synchronized Map<Long, Integer> getTemplateCountsByPerson() {
+        Map<Long, Integer> counts = new HashMap<>();
+        String sql = "SELECT person_id, COUNT(*) AS cnt FROM templates GROUP BY person_id;";
+        try (Statement stmt = connection.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
+                counts.put(rs.getLong("person_id"), rs.getInt("cnt"));
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to count templates per person: " + e.getMessage(), e);
+        }
+        return counts;
+    }
+
+    /**
+     * Returns the highest template ID currently stored for the given person, or 0 if none.
+     */
+    public synchronized long getMaxTemplateId(long personId) {
+        String sql = "SELECT COALESCE(MAX(id), 0) FROM templates WHERE person_id = ?;";
+        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
+            stmt.setLong(1, personId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getLong(1);
+                }
+            }
+            return 0L;
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to query max template ID for person " + personId + ": " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Deletes templates for a person up to and including maxTemplateId.
+     */
+    public synchronized int deleteTemplatesUpTo(long personId, long maxTemplateId) {
+        String sql = "DELETE FROM templates WHERE person_id = ? AND id <= ?;";
+        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
+            stmt.setLong(1, personId);
+            stmt.setLong(2, maxTemplateId);
+            return stmt.executeUpdate();
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to clean up old templates for person " + personId + ": " + e.getMessage(), e);
+        }
     }
 
     /**

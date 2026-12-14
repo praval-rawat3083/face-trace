@@ -3,36 +3,62 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Face Identification System</title>
+  <title>FaceTrace — Face Identification</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
     <div class="header-content">
-      <h1>Face Identification System</h1>
-      <span class="badge" id="serviceBadge">Connecting...</span>
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">FT</div>
+        <div>
+          <h1>FaceTrace</h1>
+          <p class="consent-notice">Notice: Face data is stored as AES-256-GCM encrypted templates; camera frames are never written to disk.</p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <span class="badge" id="cameraStatusBadge">Camera Starting...</span>
+        <span class="badge" id="serviceBadge">Connecting...</span>
+      </div>
     </div>
-    <p class="consent-notice">Notice: Face data is stored as encrypted templates; no photos are saved.</p>
   </header>
 
   <div id="statusBanner" class="status-banner hidden"></div>
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <main class="layout-container">
     <!-- Left: Live Video & Canvas Overlay -->
     <section class="video-section">
-      <div class="video-wrapper">
+      <div id="videoWrapper" class="video-wrapper">
         <video id="webcamVideo" autoplay playsinline muted></video>
         <canvas id="overlayCanvas"></canvas>
-        <div id="livenessBadge" class="liveness-badge">Liveness: Not Checked</div>
+        <div id="livenessBadge" class="liveness-badge">not checked</div>
+
+        <div id="cameraOffOverlay" class="camera-off-overlay hidden">
+          <div class="camera-off-icon" aria-hidden="true">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.66 0H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10"/>
+              <line x1="1" y1="1" x2="23" y2="23"/>
+            </svg>
+          </div>
+          <p class="camera-off-title">Camera Paused</p>
+          <p class="camera-off-sub">Start the webcam to run live identification or capture enrollment frames.</p>
+          <button class="btn primary-btn" onclick="initCamera()">Start Camera</button>
+        </div>
+
         <div id="warmupOverlay" class="warmup-overlay hidden">
           <div class="spinner"></div>
           <p>Warming up models...</p>
         </div>
       </div>
+
       <div class="video-meta">
-        <span id="fpsDisplay">FPS: 0</span>
-        <span id="rttDisplay">RTT: 0 ms</span>
-        <span id="resDisplay">480p downscaled</span>
+        <div class="meta-pills">
+          <span class="meta-pill" id="fpsDisplay">FPS: 0</span>
+          <span class="meta-pill" id="rttDisplay">RTT: 0 ms</span>
+          <span class="meta-pill" id="resDisplay">480p downscaled</span>
+        </div>
+        <button id="cameraToggleBtn" class="btn danger-btn" onclick="toggleCamera()">Stop Camera</button>
       </div>
     </section>
 
@@ -41,12 +67,15 @@
       <div class="tab-buttons">
         <button id="tabMonitorBtn" class="tab-btn active" onclick="switchTab('monitor')">Live Recognition</button>
         <button id="tabEnrollBtn" class="tab-btn" onclick="switchTab('enroll')">Enroll Person</button>
-        <button id="tabPeopleBtn" class="tab-btn" onclick="switchTab('people')">Enrolled People</button>
+        <button id="tabPeopleBtn" class="tab-btn" onclick="switchTab('people')">
+          Enrolled People <span id="peopleCountPill" class="count-pill">0</span>
+        </button>
       </div>
 
       <!-- Tab 1: Live Monitor -->
       <div id="tabMonitor" class="tab-content active">
         <div class="card result-card">
+          <div class="card-eyebrow">Live Decision</div>
           <div class="decision-display">
             <span class="decision-label" id="decisionText">NO FACE</span>
             <span class="person-name" id="personNameText">—</span>
@@ -64,13 +93,15 @@
         </div>
 
         <div class="card timing-card">
-          <h3>Stage Latencies (ms)</h3>
+          <div class="card-header-row">
+            <h3>Stage Latencies (ms)</h3>
+          </div>
           <div class="latency-grid">
             <div class="latency-item"><span class="k">Detect</span><span class="v" id="latDetect">0.0</span></div>
             <div class="latency-item"><span class="k">Align</span><span class="v" id="latAlign">0.0</span></div>
             <div class="latency-item"><span class="k">Liveness</span><span class="v" id="latLiveness">0.0</span></div>
             <div class="latency-item"><span class="k">Embed</span><span class="v" id="latEmbed">0.0</span></div>
-            <div class="latency-item"><span class="k">Match</span><span class="v" id="latMatch">0.0</span></div>
+            <div class="latency-item"><span class="k">Match</span><span class="v" id="latMatch">0.00</span></div>
             <div class="latency-item total"><span class="k">Total</span><span class="v" id="latTotal">0.0</span></div>
           </div>
         </div>
@@ -82,7 +113,7 @@
             <span id="sliderValueText" class="slider-val">0.15</span>
           </div>
 
-          <h3 style="margin-top: 14px;">Liveness Threshold</h3>
+          <h3 style="margin-top: 16px;">Liveness Threshold</h3>
           <div class="slider-row">
             <input type="range" id="livenessSlider" min="0.30" max="0.999" step="0.005" value="0.500">
             <span id="livenessSliderValueText" class="slider-val">0.500</span>
@@ -94,12 +125,18 @@
       <div id="tabEnroll" class="tab-content">
         <div class="card">
           <h3>Enroll New Identity</h3>
-          <p class="hint">Enter a name and capture 5 video frames.</p>
+          <p class="hint">Enter a name, then capture 5 webcam frames or upload face photos.</p>
           <div class="form-group">
             <label for="enrollName">Full Name</label>
             <input type="text" id="enrollName" placeholder="e.g. Alex Smith" autocomplete="off">
           </div>
-          <button id="captureBtn" class="btn primary-btn" onclick="startCapture()">Capture 5 Frames</button>
+          <div class="action-split">
+            <button id="captureBtn" class="btn primary-btn" onclick="startCapture()">Capture 5 Frames</button>
+            <label class="btn secondary-btn file-btn">
+              Upload Photos
+              <input type="file" id="enrollFileInput" accept="image/*" multiple hidden onchange="handleEnrollFiles(event)">
+            </label>
+          </div>
           <div id="enrollProgressContainer" class="progress-container hidden">
             <div class="progress-bar-bg"><div id="enrollProgressBar" class="progress-bar-fill"></div></div>
             <p id="enrollProgressText" class="progress-text">Capturing frame 0 of 5...</p>
@@ -112,16 +149,84 @@
 
       <!-- Tab 3: Enrolled People List -->
       <div id="tabPeople" class="tab-content">
-        <div class="card">
+        <div class="card people-card">
           <div class="people-header">
-            <h3>Registered Identities</h3>
-            <button class="btn small-btn" onclick="loadPeople()">Refresh</button>
+            <div>
+              <h3>Registered Identities</h3>
+              <p class="hint" id="peopleSummaryText">Loading enrolled profiles...</p>
+            </div>
+            <button class="btn secondary-btn small-btn" onclick="loadPeople()">Refresh</button>
+          </div>
+          <div class="search-box">
+            <input type="text" id="peopleSearchInput" placeholder="Filter by name or ID..." oninput="renderPeopleList()">
           </div>
           <ul id="peopleList" class="people-list"></ul>
         </div>
       </div>
     </section>
   </main>
+
+  <!-- Custom Modal: Rename / Delete Confirmation -->
+  <div id="appModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle" onclick="handleBackdropClick(event, 'appModal')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTitle">Confirm Action</h3>
+        <button class="icon-close-btn" onclick="closeAppModal()" aria-label="Close">&times;</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div id="modalError" class="modal-error hidden"></div>
+      <div class="modal-actions">
+        <button id="modalCancelBtn" class="btn secondary-btn" onclick="closeAppModal()">Cancel</button>
+        <button id="modalConfirmBtn" class="btn primary-btn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Modal: Update Person Face Templates -->
+  <div id="updateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle" onclick="handleBackdropClick(event, 'updateModal')">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="updateModalTitle">Update Face Templates</h3>
+          <p id="updateModalSubtitle" class="hint" style="margin-top: 2px;"></p>
+        </div>
+        <button class="icon-close-btn" onclick="closeUpdateModal()" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="mode-toggle" role="group" aria-label="Update mode">
+          <button type="button" id="modeAppendBtn" class="mode-btn active" onclick="setUpdateMode('append')">
+            <strong>Add Photos</strong>
+            <span>Keep existing templates &amp; add new ones</span>
+          </button>
+          <button type="button" id="modeReplaceBtn" class="mode-btn" onclick="setUpdateMode('replace')">
+            <strong>Replace Photos</strong>
+            <span>Swap out old templates with new captures</span>
+          </button>
+        </div>
+
+        <div class="action-split" style="margin-top: 12px;">
+          <button type="button" id="updateCaptureBtn" class="btn primary-btn" onclick="startUpdateCapture()">Capture 5 Frames</button>
+          <label class="btn secondary-btn file-btn">
+            Upload Photos
+            <input type="file" id="updateFileInput" accept="image/*" multiple hidden onchange="handleUpdateFiles(event)">
+          </label>
+        </div>
+
+        <div id="updateProgressContainer" class="progress-container hidden">
+          <div class="progress-bar-bg"><div id="updateProgressBar" class="progress-bar-fill"></div></div>
+          <p id="updateProgressText" class="progress-text">Ready</p>
+        </div>
+        <div id="updateThumbnailStrip" class="thumbnail-strip"></div>
+        <div id="updateStatus" class="enroll-status"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn secondary-btn" onclick="closeUpdateModal()">Cancel</button>
+        <button type="button" id="submitUpdateBtn" class="btn success-btn hidden" style="width:auto; margin-top:0;" onclick="submitUpdateTemplates()">Save Update</button>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>
